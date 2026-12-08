@@ -765,7 +765,7 @@ document.addEventListener('input',function(e){var t=e.target;if(t.matches&&t.mat
 document.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('#ac'))e.preventDefault();else if(!(e.target.matches&&e.target.matches('input[data-ac]'))&&!(e.target.closest&&e.target.closest('.chv')))acHide()},true);
 window.addEventListener('scroll',function(e){if(!(e.target.closest&&e.target.closest('#ac')))acHide()},true);
 $('#ac').addEventListener('click',function(e){var b=e.target.closest('button');if(!b||!acIn)return;var i=acIn;i.value=b.dataset.v;i.dispatchEvent(new Event('input',{bubbles:true}));acHide();buzz()});
-function bk(){var d={v:1,m:rd('cs_m'),t:rd('cs_t'),r:rd('cs_tr'),g:rd('cs_g')},a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='cricket-scorer-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();tst('Backup saved')}
+function bk(){var d={v:1,m:rd('cs_m'),t:rd('cs_t'),r:rd('cs_tr'),g:rd('cs_g')},a=document.createElement('a');var bl=new Blob([JSON.stringify(d)],{type:'application/json'}),nm='cricket-scorer-backup-'+new Date().toISOString().slice(0,10)+'.json';if(natShare(bl,nm,'Cricket Scorer backup'))return;a.href=URL.createObjectURL(bl);a.download=nm;document.body.appendChild(a);a.click();a.remove();tst('Backup saved')}
 $('#rf').onchange=function(){var f=this.files[0],me=this;if(!f)return;var fr=new FileReader();fr.onload=function(){try{var d=JSON.parse(fr.result);if(!d||typeof d.m!=='object')throw 0;wr('cs_m',Object.assign(rd('cs_m'),d.m));wr('cs_t',Object.assign(rd('cs_t'),d.t||{}));wr('cs_tr',Object.assign(rd('cs_tr'),d.r||{}));wr('cs_g',Object.assign(rd('cs_g'),d.g||{}));tst('Backup restored');home()}catch(e){tst('Not a valid backup file')}me.value=''};fr.readAsText(f)};
 function cust(){var T='r';K.cx=cls;K.tp=function(b){T=b.dataset.v;$$('#sh [data-k=tp]').forEach(function(x){x.classList.toggle('on',x===b)})};
 K.p=function(){var v=parseInt($('#nv').value,10);if(!(v>=0&&v<=99)||(T==='pn'&&v<1)){$('#ne').textContent=T==='pn'?'Enter penalty runs from 1 to 99':'Enter a number from 0 to 99';return}cls();ball(T,v)};
@@ -823,7 +823,8 @@ var out='%PDF-1.4\n',xr=[];for(k=1;k<o.length;k++){xr[k]=out.length;out+=k+' 0 o
 var xs=out.length;out+='xref\n0 '+o.length+'\n0000000000 65535 f \n';for(k=1;k<o.length;k++)out+=('0000000000'+xr[k]).slice(-10)+' 00000 n \n';
 out+='trailer\n<</Size '+o.length+'/Root 1 0 R>>\nstartxref\n'+xs+'\n%%EOF';
 var u=new Uint8Array(out.length);for(k=0;k<out.length;k++)u[k]=out.charCodeAt(k)&255;return new Blob([u],{type:'application/pdf'})}
-function sharePdf(m){if(!m)return;var bl=mkPdf(pdfLines(m)),nm=(m.t[0]+' vs '+m.t[1]).replace(/[^A-Za-z0-9]+/g,'_')+'.pdf',f=null;try{f=new File([bl],nm,{type:'application/pdf'})}catch(e){}
+function natShare(bl,nm,ttl){var C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Filesystem&&C.Plugins.Share))return false;var fr=new FileReader();fr.onload=function(){C.Plugins.Filesystem.writeFile({path:nm,data:String(fr.result).split(',')[1],directory:'CACHE'}).then(function(r){return C.Plugins.Share.share({title:ttl,url:r.uri,dialogTitle:ttl})}).catch(function(){tst('Could not share the file')})};fr.readAsDataURL(bl);return true}
+function sharePdf(m){if(!m)return;var bl=mkPdf(pdfLines(m)),nm=(m.t[0]+' vs '+m.t[1]).replace(/[^A-Za-z0-9]+/g,'_')+'.pdf',f=null;if(natShare(bl,nm,m.t[0]+' vs '+m.t[1]))return;try{f=new File([bl],nm,{type:'application/pdf'})}catch(e){}
 if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:m.t[0]+' vs '+m.t[1]}).catch(function(){});return}
 var a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=nm;document.body.appendChild(a);a.click();a.remove();tst('PDF saved to your downloads')}
 $('#v-hid').onclick=function(e){if(e.target.closest('#hsp'))sharePdf(rd('cs_m')[HID]);else if(e.target.closest('#hed'))editMatch(HID);else if(e.target.closest('#hro'))reopen(HID)};
@@ -890,6 +891,6 @@ lb.onclick()});
 arw();show('home');
 })();
 </script>
-<script>if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
+<script>if('serviceWorker' in navigator&&!window.Capacitor&&/^https?:/.test(location.protocol)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
 </body>
 </html>
