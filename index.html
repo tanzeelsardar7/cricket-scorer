@@ -525,7 +525,8 @@ function tst(m){var t=$('#toast');t.textContent=m;t.classList.add('show');clearT
 /* theme */
 function isDark(){var t=root.getAttribute('data-theme');return t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches}
 try{var s0=localStorage.getItem('theme');if(s0==='light'||s0==='dark')root.setAttribute('data-theme',s0)}catch(e){}
-function sync(){document.querySelector('meta[name=theme-color]').setAttribute('content',isDark()?'#0A2621':'#0B5A43');sw.setAttribute('aria-checked',isDark())}
+function sbar(c,dk){var C=window.Capacitor,S=C&&C.Plugins&&C.Plugins.StatusBar;if(S){try{S.setOverlaysWebView({overlay:false});S.setBackgroundColor({color:c});S.setStyle({style:dk?'DARK':'LIGHT'})}catch(e){}}}
+function sync(){var dk=isDark(),c=dk?'#0A2621':'#F2F5F1';document.querySelector('meta[name=theme-color]').setAttribute('content',c);sw.setAttribute('aria-checked',dk);sbar(c,dk)}
 function tgl(){var n=isDark()?'light':'dark';root.setAttribute('data-theme',n);sync();buzz();try{localStorage.setItem('theme',n)}catch(e){}}
 $('#themeBtn').onclick=tgl;sw.onclick=tgl;sync();
 /* views */
@@ -880,14 +881,15 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-go]
 var gd=0,hb=0;
 function guard(){while(gd<20)history.pushState({cs:++gd},'')}
 document.addEventListener('pointerdown',function(){if(gd<10)guard()},true);
-window.addEventListener('popstate',function(){
-if(gd>0)gd--;
+function backStep(){
 if(!drawer.inert){setMenu(false);return}
 if($('#ddr').classList.contains('on')){var dd=$('#ddr');if(dd.classList.contains('det'))dd.classList.remove('det');else closeDr();return}
 if(acIn){acHide();return}
 if($('#md').classList.contains('on')){if(!K.lock)cls();return}
-if(V==='home'){var n=Date.now();if(n-hb<2200){var g=gd;gd=0;history.go(-(g+1));return}hb=n;tst('Press back again to exit');return}
-lb.onclick()});
+if(V==='home'){var n=Date.now();if(n-hb<2200){var C=window.Capacitor;if(C&&C.Plugins&&C.Plugins.App&&C.Plugins.App.exitApp){C.Plugins.App.exitApp();return}var g=gd;gd=0;history.go(-(g+1));return}hb=n;tst('Press back again to exit');return}
+lb.onclick()}
+window.addEventListener('popstate',function(){if(gd>0)gd--;backStep()});
+(function(){var C=window.Capacitor;if(C&&C.Plugins&&C.Plugins.App&&C.Plugins.App.addListener)C.Plugins.App.addListener('backButton',function(){backStep()})})();
 arw();show('home');
 })();
 </script>
