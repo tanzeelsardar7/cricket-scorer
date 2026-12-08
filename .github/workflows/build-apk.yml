@@ -35,12 +35,12 @@ jobs:
           mkdir -p www
           cp index.html manifest.json sw.js favicon.png icon-192.png icon-512.png www/
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor/app@6 @capacitor/status-bar@6
           npx cap init "Cricket Scorer" com.cricketscorer.app --web-dir www
           npx cap add android
           npx cap sync android
 
-      - name: App icon and full screen
+      - name: App icon
         run: |
           R=android/app/src/main/res
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
@@ -49,33 +49,6 @@ jobs:
             cp "$R/mipmap-$n/ic_launcher.png" "$R/mipmap-$n/ic_launcher_round.png"
           done
           rm -rf "$R/mipmap-anydpi-v26"
-          python3 - <<'PY'
-          import re
-          p = 'android/app/src/main/res/values/styles.xml'
-          s = open(p, encoding='utf-8').read()
-          s = re.sub(r'(<style name="AppTheme.NoActionBar"[^>]*>)', r'\1\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>', s, count=1)
-          open(p, 'w', encoding='utf-8').write(s)
-          PY
-          cat > android/app/src/main/java/com/cricketscorer/app/MainActivity.java <<'JAVA'
-          package com.cricketscorer.app;
-
-          import androidx.core.view.WindowCompat;
-          import androidx.core.view.WindowInsetsCompat;
-          import androidx.core.view.WindowInsetsControllerCompat;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-            @Override
-            public void onWindowFocusChanged(boolean hasFocus) {
-              super.onWindowFocusChanged(hasFocus);
-              if (hasFocus) {
-                WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-                c.hide(WindowInsetsCompat.Type.systemBars());
-                c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-              }
-            }
-          }
-          JAVA
 
       - name: Build the APK
         working-directory: android
