@@ -1,12 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try{var t0=localStorage.getItem('theme');if(t0==='light'||t0==='dark')document.documentElement.setAttribute('data-theme',t0)}catch(e){}</script>
+<style>
+#splash{--sbg:#F2F5F1;--sfg:#0A4A2C;--ssub:#5A7A6B;--sglow:rgba(31,169,113,.22);--sbar:rgba(10,74,44,.14);position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 40%,var(--sglow),transparent 60%),var(--sbg);color:var(--sfg);transition:opacity .3s ease,visibility .3s}
+#splash.out{opacity:0;visibility:hidden}
+#splash svg{width:104px;height:104px;animation:spPop .7s cubic-bezier(.2,1.3,.4,1) both}
+#splash b{font:700 27px/1.1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:.2px;animation:spUp .6s .15s both}
+#splash span{font:500 13.5px system-ui,sans-serif;color:var(--ssub);letter-spacing:.3px;animation:spUp .6s .25s both}
+#splash i{display:block;width:120px;height:3px;border-radius:3px;background:var(--sbar);overflow:hidden;margin-top:20px}
+#splash i::after{content:"";display:block;width:45%;height:100%;border-radius:3px;background:#1FA971;animation:spBar 1.1s ease-in-out infinite}
+@keyframes spPop{from{opacity:0;transform:scale(.7) rotate(-18deg)}to{opacity:1;transform:none}}
+@keyframes spUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes spBar{from{transform:translateX(-110%)}to{transform:translateX(250%)}}
+:root[data-theme="dark"] #splash{--sbg:#0A2621;--sfg:#E8F5EE;--ssub:#8FB5A3;--sglow:rgba(47,191,143,.24);--sbar:rgba(232,245,238,.14)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #splash{--sbg:#0A2621;--sfg:#E8F5EE;--ssub:#8FB5A3;--sglow:rgba(47,191,143,.24);--sbar:rgba(232,245,238,.14)}}
+</style>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0B5A43">
 <title>Cricket Scorer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#F2F5F1;--surface:#fff;--ink:#0F1B16;--muted:#4A5560;--line:#E1E9E2;--brand:#0B5A43;--brand-2:#13805F;--amber:#F4B03F;--chip:#E7F2EB;--chip-ink:#08543D;
 --shadow:0 1px 1px rgba(16,38,30,.04),0 10px 24px -14px rgba(16,38,30,.22);--nav:rgba(255,255,255,.9);--scrim:rgba(8,28,22,.45);
@@ -414,6 +429,7 @@ tr[data-p] td{cursor:pointer}
 </style>
 <link rel="manifest" href="manifest.json"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="icon-192.png"></head>
 <body>
+<div id="splash" role="img" aria-label="Cricket Scorer"><svg viewBox="0 0 100 100"><defs><clipPath id="spc"><circle cx="50" cy="50" r="46"/></clipPath></defs><circle cx="50" cy="50" r="46" fill="#C81624"/><g clip-path="url(#spc)" fill="none" stroke="#fff" stroke-width="3.6"><circle cx="-16.7" cy="50" r="48"/><circle cx="116.7" cy="50" r="48"/></g><circle cx="50" cy="50" r="46" fill="none" stroke="#fff" stroke-width="3"/></svg><b>Cricket Scorer</b><span>Score every ball</span><i></i></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
 <symbol id="back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
@@ -890,7 +906,8 @@ if(V==='home'){var n=Date.now();if(n-hb<2200){var C=window.Capacitor;if(C&&C.Plu
 lb.onclick()}
 window.addEventListener('popstate',function(){if(gd>0)gd--;backStep()});
 (function(){var C=window.Capacitor;if(C&&C.Plugins&&C.Plugins.App&&C.Plugins.App.addListener)C.Plugins.App.addListener('backButton',function(){backStep()})})();
-arw();show('home');
+function appReady(){var s=document.getElementById('splash'),C=window.Capacitor;try{if(C&&C.Plugins&&C.Plugins.SplashScreen)C.Plugins.SplashScreen.hide({fadeOutDuration:200})}catch(e){}if(s){s.classList.add('out');setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s)},450)}}
+arw();show('home');requestAnimationFrame(function(){requestAnimationFrame(appReady)});
 })();
 </script>
 <script>if('serviceWorker' in navigator&&!window.Capacitor&&/^https?:/.test(location.protocol)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
