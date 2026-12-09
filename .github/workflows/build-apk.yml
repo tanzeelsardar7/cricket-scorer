@@ -27,20 +27,27 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Install ImageMagick (for the app icon)
-        run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - name: Install image tools
+        run: sudo apt-get update && sudo apt-get install -y imagemagick python3-pil fonts-dejavu-core
 
       - name: Create the Android project
         run: |
           mkdir -p www
           cp index.html manifest.json sw.js favicon.png icon-192.png icon-512.png www/
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor/app@6 @capacitor/status-bar@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor/app@6 @capacitor/status-bar@6 @capacitor/splash-screen@6
           npx cap init "Cricket Scorer" com.cricketscorer.app --web-dir www
+          node <<'NODE'
+          const fs = require('fs');
+          const f = 'capacitor.config.json';
+          const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+          c.plugins = { SplashScreen: { launchShowDuration: 3000, launchAutoHide: true, backgroundColor: '#0A2621', androidScaleType: 'CENTER_CROP', showSpinner: false, splashFullScreen: true, splashImmersive: false } };
+          fs.writeFileSync(f, JSON.stringify(c, null, 2));
+          NODE
           npx cap add android
           npx cap sync android
 
-      - name: App icon
+      - name: App icon, splash screens and system bars
         run: |
           R=android/app/src/main/res
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
@@ -48,7 +55,71 @@ jobs:
             convert icon-512.png -resize ${s}x${s} "$R/mipmap-$n/ic_launcher.png"
             cp "$R/mipmap-$n/ic_launcher.png" "$R/mipmap-$n/ic_launcher_round.png"
           done
-          rm -rf "$R/mipmap-anydpi-v26"
+          rm -rf "$R/mipmap-anydpi-v26" "$R"/drawable-land-* "$R"/drawable-port-*
+          mkdir -p "$R/drawable" "$R/drawable-night" "$R/values-night"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="splash_bg">#F2F5F1</color>\n</resources>\n' > "$R/values/splash_colors.xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="splash_bg">#0A2621</color>\n</resources>\n' > "$R/values-night/splash_colors.xml"
+          python3 - <<'PY'
+          import re
+          from PIL import Image, ImageDraw, ImageFont
+          R = 'android/app/src/main/res/'
+          def font(size):
+              try:
+                  return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', size)
+              except Exception:
+                  return ImageFont.load_default()
+          def make(bg, fg, sub, out):
+              W, H = 1080, 1920
+              im = Image.new('RGB', (W, H), bg)
+              d = ImageDraw.Draw(im)
+              cx, cy, r = W // 2, H // 2 - 120, 170
+              ball = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+              bd = ImageDraw.Draw(ball)
+              bd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(200, 22, 36, 255))
+              for sx in (-1, 1):
+                  c = cx + sx * r * 1.45
+                  rr = r * 1.05
+                  bd.ellipse([c - rr, cy - rr, c + rr, cy + rr], outline=(255, 255, 255, 255), width=14)
+              mask = Image.new('L', (W, H), 0)
+              ImageDraw.Draw(mask).ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
+              ball.putalpha(mask)
+              im.paste(ball, (0, 0), ball)
+              d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255), width=12)
+              for text, size, color, y in (('Cricket Scorer', 84, fg, cy + r + 90), ('Score every ball', 40, sub, cy + r + 215)):
+                  f = font(size)
+                  b = d.textbbox((0, 0), text, font=f)
+                  d.text(((W - (b[2] - b[0])) / 2, y), text, font=f, fill=color)
+              im.save(out)
+          make((242, 245, 241), (10, 74, 44), (90, 122, 107), R + 'drawable/splash.png')
+          make((10, 38, 33), (232, 245, 238), (143, 181, 163), R + 'drawable-night/splash.png')
+          p = R + 'values/styles.xml'
+          s = open(p, encoding='utf-8').read()
+          s = s.replace('<item name="android:background">@null</item>', '<item name="android:background">@color/splash_bg</item>')
+          s = re.sub(r'(<style name="AppTheme.NoActionBar"[^>]*>)', r'\1\n        <item name="android:windowBackground">@color/splash_bg</item>', s, count=1)
+          if 'Theme.SplashScreen' in s:
+              s = re.sub(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)', r'\1\n        <item name="windowSplashScreenBackground">@color/splash_bg</item>', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          cat > android/app/src/main/java/com/cricketscorer/app/MainActivity.java <<'JAVA'
+          package com.cricketscorer.app;
+
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onWindowFocusChanged(boolean hasFocus) {
+              super.onWindowFocusChanged(hasFocus);
+              if (hasFocus) {
+                WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                c.hide(WindowInsetsCompat.Type.navigationBars());
+                c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+              }
+            }
+          }
+          JAVA
 
       - name: Build the APK
         working-directory: android
