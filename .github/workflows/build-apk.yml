@@ -41,7 +41,7 @@ jobs:
           const fs = require('fs');
           const f = 'capacitor.config.json';
           const c = JSON.parse(fs.readFileSync(f, 'utf8'));
-          c.plugins = { SplashScreen: { launchShowDuration: 3000, launchAutoHide: true, backgroundColor: '#0A2621', androidScaleType: 'CENTER_CROP', showSpinner: false, splashFullScreen: true, splashImmersive: false } };
+          c.plugins = { SplashScreen: { launchShowDuration: 3000, launchAutoHide: true, backgroundColor: '#08201A', androidScaleType: 'CENTER_CROP', showSpinner: false, splashFullScreen: true, splashImmersive: false } };
           fs.writeFileSync(f, JSON.stringify(c, null, 2));
           NODE
           npx cap add android
@@ -57,8 +57,8 @@ jobs:
           done
           rm -rf "$R/mipmap-anydpi-v26" "$R"/drawable-land-* "$R"/drawable-port-*
           mkdir -p "$R/drawable" "$R/drawable-night" "$R/values-night"
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="splash_bg">#F2F5F1</color>\n</resources>\n' > "$R/values/splash_colors.xml"
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="splash_bg">#0A2621</color>\n</resources>\n' > "$R/values-night/splash_colors.xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="splash_bg">#F1F7F3</color>\n</resources>\n' > "$R/values/splash_colors.xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="splash_bg">#08201A</color>\n</resources>\n' > "$R/values-night/splash_colors.xml"
           python3 - <<'PY'
           import re
           from PIL import Image, ImageDraw, ImageFont
@@ -90,8 +90,8 @@ jobs:
                   b = d.textbbox((0, 0), text, font=f)
                   d.text(((W - (b[2] - b[0])) / 2, y), text, font=f, fill=color)
               im.save(out)
-          make((242, 245, 241), (10, 74, 44), (90, 122, 107), R + 'drawable/splash.png')
-          make((10, 38, 33), (232, 245, 238), (143, 181, 163), R + 'drawable-night/splash.png')
+          make((241, 247, 243), (11, 90, 62), (85, 105, 95), R + 'drawable/splash.png')
+          make((8, 32, 26), (240, 250, 245), (163, 194, 181), R + 'drawable-night/splash.png')
           p = R + 'values/styles.xml'
           s = open(p, encoding='utf-8').read()
           s = s.replace('<item name="android:background">@null</item>', '<item name="android:background">@color/splash_bg</item>')
