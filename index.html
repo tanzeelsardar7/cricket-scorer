@@ -18,10 +18,10 @@
 </style>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0B5A43">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#F1F7F3">
 <title>Cricket Scorer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#F2F5F1;--surface:#fff;--ink:#0F1B16;--muted:#4A5560;--line:#E1E9E2;--brand:#0B5A43;--brand-2:#13805F;--amber:#F4B03F;--chip:#E7F2EB;--chip-ink:#08543D;
 --shadow:0 1px 1px rgba(16,38,30,.04),0 10px 24px -14px rgba(16,38,30,.22);--nav:rgba(255,255,255,.9);--scrim:rgba(8,28,22,.45);
@@ -426,6 +426,77 @@ tr[data-p] td{cursor:pointer}
 .eb span{color:#c4161c}
 .eb span svg{fill:currentColor;stroke:currentColor}
 #v-score .eb span svg{height:80%}
+/* ===== NEW LOOK v2: Indigo & Amber ===== */
+:root{--bg:#F1F7F3;--surface:#fff;--ink:#0E1F18;--muted:#55695F;--line:#DDEAE2;--brand:#0F7B54;--brand-2:#0F8F60;--amber:#F5B41F;--chip:#E3F3EA;--chip-ink:#0B5A3E;--shadow:0 1px 2px rgba(10,60,40,.05),0 12px 26px -14px rgba(15,100,70,.30);--nav:#0B2E24;--scrim:rgba(4,20,14,.5);--head:'Plus Jakarta Sans',system-ui,sans-serif;--body:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#08201A;--surface:#0F2F26;--ink:#F0FAF5;--muted:#A3C2B5;--line:#1B4639;--brand:#34D399;--brand-2:#10B981;--chip:#123A2E;--chip-ink:#86EFCB;--shadow:0 1px 2px rgba(0,0,0,.3),0 14px 28px -14px rgba(0,0,0,.65);--nav:#12382D;--scrim:rgba(1,12,9,.66)}}
+:root[data-theme="dark"]{--bg:#08201A;--surface:#0F2F26;--ink:#F0FAF5;--muted:#A3C2B5;--line:#1B4639;--brand:#34D399;--brand-2:#10B981;--chip:#123A2E;--chip-ink:#86EFCB;--shadow:0 1px 2px rgba(0,0,0,.3),0 14px 28px -14px rgba(0,0,0,.65);--nav:#12382D;--scrim:rgba(1,12,9,.66)}
+.ib{border-radius:50%}
+.btn{background:linear-gradient(150deg,#15A06C,#0B5A3E);box-shadow:0 10px 20px -10px rgba(15,123,84,.65)}
+.btn.g{background:var(--surface);box-shadow:none}
+/* home */
+#v-home .start{background:radial-gradient(120% 150% at 100% 0%,rgba(245,180,31,.38),transparent 55%),linear-gradient(135deg,#064E3B,#0F7B54 62%,#22C58B);box-shadow:0 16px 30px -14px rgba(15,123,84,.7)}
+#v-home .start::after{background:radial-gradient(circle,rgba(245,180,31,.5),transparent 68%)}
+#v-home .start .go{background:linear-gradient(135deg,#FFD25E,#F5A70F);color:#2A1D00}
+#v-home .tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;position:relative;overflow:hidden}
+#v-home .tile::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--c)}
+#v-home .tile:nth-child(1){--c:#0F8F60}#v-home .tile:nth-child(2){--c:#0D9488}#v-home .tile:nth-child(3){--c:#F59E0B}#v-home .tile:nth-child(4){--c:#E11D48}#v-home .tile:nth-child(5){--c:#65A30D}
+#v-home .tile .ico{color:#fff;background:var(--c);border-radius:14px}
+#v-home .tile .go{background:transparent;color:var(--c);border:1.5px solid var(--c)}
+#v-home .tile.w{background:linear-gradient(135deg,#064E3B,#0B6B49);border:0;color:#fff}
+#v-home .tile.w::before{display:none}#v-home .tile.w b,#v-home .tile.w .tx b{color:#fff}
+#v-home .tile.w .s{color:rgba(255,255,255,.75)}#v-home .tile.w .ico{background:rgba(255,255,255,.14)}
+#v-home .tile.w .go{border-color:#FFD25E;color:#FFD25E}
+#v-home .sts{border-top-color:rgba(255,255,255,.18)}#v-home .sts small{color:rgba(255,255,255,.7)}#v-home .sts b{color:#FFD25E}
+/* nav */
+.nav{background:var(--nav);border:0;box-shadow:0 16px 30px -12px rgba(8,40,30,.6)}
+.nav button{color:rgba(255,255,255,.62);border-radius:16px}
+.nav button.on{background:rgba(255,255,255,.12);color:#FFD25E}
+/* scoring */
+#v-score .sc2{background:radial-gradient(120% 120% at 100% 0%,rgba(245,180,31,.30),transparent 50%),linear-gradient(145deg,#064E3B,#0B6B49 70%,#16A36F);box-shadow:0 16px 28px -14px rgba(15,100,70,.65)}
+#v-score .tgb b,#v-score .tgb span b{color:#FFD25E}
+#v-score .gt{border-top-color:rgba(255,255,255,.2)}
+#v-score .bt tr.on{background:rgba(245,180,31,.2)}
+#v-score .bt tr.on td:first-child{box-shadow:inset 3px 0 0 #F5B41F}
+#v-score .mini{background:var(--chip);color:var(--chip-ink)}
+.mdn{background:var(--chip);color:var(--chip-ink)}
+#v-score .pb.p4{background:linear-gradient(145deg,#22C55E,#15803D);color:#fff;border:0}
+#v-score .pb.p6{background:linear-gradient(145deg,#F59E0B,#C2410C);color:#fff;border:0}
+#v-score .pb.pc{border:1.5px dashed var(--line);box-shadow:none}
+.wk{background:linear-gradient(145deg,#F43F5E,#BE123C);box-shadow:0 12px 22px -12px rgba(225,29,72,.7)}
+.ch.f{background:#16A34A}
+/* side panel + cards */
+.dtop{background:linear-gradient(135deg,#064E3B,#0F7B54)}
+.di:active{background:var(--chip)}
+.mc{border-left:4px solid var(--brand-2)}
+.seg button.on,.chips button.on{background:var(--brand-2);color:#fff}
+/* splash */
+#splash{--sbg:#F1F7F3;--sfg:#064E3B;--ssub:#55695F;--sglow:rgba(15,123,84,.2);--sbar:rgba(11,90,62,.14)}
+#splash i::after{background:#F5B41F}
+#splash b{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+:root[data-theme="dark"] #splash{--sbg:#08201A;--sfg:#F0FAF5;--ssub:#A3C2B5;--sglow:rgba(52,211,153,.28);--sbar:rgba(240,250,245,.14)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #splash{--sbg:#08201A;--sfg:#F0FAF5;--ssub:#A3C2B5;--sglow:rgba(52,211,153,.28);--sbar:rgba(240,250,245,.14)}}
+#v-home .tile.w .sts b{color:#FFD25E}
+/* home lists */
+#v-home{overflow-y:auto;overflow-x:hidden;padding-bottom:10px}
+#v-home .grid{flex:none;grid-template-rows:auto auto;max-height:none}
+#v-home .tile{min-height:112px}
+#hl{padding-bottom:6px}
+.hh{display:flex;justify-content:space-between;align-items:center;margin:16px 4px 4px;font:700 15px var(--head);color:var(--ink)}
+.hh span,.hh .hm{background:var(--chip);color:var(--chip-ink);border-radius:10px;padding:3px 10px;font:700 12px var(--body)}
+.ch.s{background:#E8890C;color:#fff}
+/* horizontal match cards */
+#hl .hs-row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 10px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#hl .hs-row::-webkit-scrollbar{display:none}
+#hl .hs-row .mc{flex:0 0 88%;scroll-snap-align:start;margin:0}
+#hl .hs-row.one .mc{flex-basis:100%}
+/* theme-aware extras + four/six colours */
+.eb span{background:var(--surface);color:var(--ink);--sig:var(--brand);border:1px solid var(--line);box-shadow:var(--shadow)}
+.eb:active span{background:var(--chip)}
+.eb span svg{fill:currentColor;stroke:none}
+#v-score .pb.p4{background:linear-gradient(145deg,#3B9BFF,#1D5FD8);color:#fff;border:0}
+#v-score .pb.p6{background:linear-gradient(145deg,#34D399,#059669);color:#fff;border:0}
+.ch.f{background:#2563EB;color:#fff}.ch.s{background:#059669;color:#fff}
+#v-score .eb span svg{height:54%;width:auto}
 </style>
 <link rel="manifest" href="manifest.json"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="icon-192.png"></head>
 <body>
@@ -447,10 +518,10 @@ tr[data-p] td{cursor:pointer}
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
 <symbol id="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
 <symbol id="ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6.5 5.5c3 3.5 3 9.5 0 13M17.5 5.5c-3 3.5-3 9.5 0 13"/></symbol>
-<symbol id="s-wd" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5" fill="currentColor" stroke="none"/><path d="M17 16h14l-2 17H19z" fill="currentColor" stroke="none"/><path d="M5 19h38" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 33l-1 12M27 33l1 12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="s-nb" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5" fill="currentColor" stroke="none"/><path d="M17 16h14l-2 17H19z" fill="currentColor" stroke="none"/><path d="M24 19h20" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 18l-2 13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 33l-1 12M27 33l1 12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="s-by" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5" fill="currentColor" stroke="none"/><path d="M17 16h14l-2 17H19z" fill="currentColor" stroke="none"/><path d="M30 18l5-14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 18l-2 13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 33l-1 12M27 33l1 12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="s-lb" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5" fill="currentColor" stroke="none"/><path d="M17 16h14l-2 17H19z" fill="currentColor" stroke="none"/><path d="M18 18l-1 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 18l3 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 33l-1 12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 33l9 3-1 9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="s-wd" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5.2" fill="currentColor" stroke="none"/><rect x="17" y="15" width="14" height="17.5" rx="3.2" fill="currentColor" stroke="none"/><path d="M17 19.5H4" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--sig,currentColor)"/><path d="M31 19.5H44" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--sig,currentColor)"/><rect x="18" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="24.8" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="s-nb" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5.2" fill="currentColor" stroke="none"/><rect x="17" y="15" width="14" height="17.5" rx="3.2" fill="currentColor" stroke="none"/><path d="M17 19.5H4" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--sig,currentColor)"/><path d="M31 19.5L34 29" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="24.8" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="s-by" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5.2" fill="currentColor" stroke="none"/><rect x="17" y="15" width="14" height="17.5" rx="3.2" fill="currentColor" stroke="none"/><path d="M31 19L35.5 4.5" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--sig,currentColor)"/><path d="M17 19.5L14 29" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="24.8" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="s-lb" viewBox="0 0 48 48"><circle cx="24" cy="8" r="5.2" fill="currentColor" stroke="none"/><rect x="17" y="15" width="14" height="17.5" rx="3.2" fill="currentColor" stroke="none"/><path d="M31 19.5L36.5 27L35 32.5" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--sig,currentColor)"/><path d="M17 19.5L14 29" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="31.5" width="5.2" height="13.5" rx="2.2" fill="currentColor" stroke="none"/><path d="M26 33L35.5 35.2V45" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="s-play" viewBox="0 0 32 32"><g transform="rotate(45 16 16)"><rect x="12" y="2.5" width="8" height="17" rx="3" fill="currentColor" fill-opacity=".18"/><rect x="12" y="2.5" width="8" height="17" rx="3"/><path d="M16 19.5V28" stroke-width="2.4"/><path d="M15 6.5v7" stroke-opacity=".5"/></g><circle cx="25.5" cy="24.5" r="4" fill="#F4B03F" stroke="none"/><path d="M23.7 22.6a4.4 4.4 0 0 1 0 3.8M27.3 22.6a4.4 4.4 0 0 0 0 3.8" stroke="#8A5200" stroke-width="1"/></symbol>
 <symbol id="s-resume" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M5.8 16A10.2 10.2 0 1 0 9 8.6"/><path d="M5.5 4.5v5.2h5.2"/><path d="M16 10.5V16l3.8 2.3" stroke="#E8A02A" stroke-width="2"/></symbol>
 <symbol id="s-cup" viewBox="0 0 32 32"><path d="M10 5h12v7.5a6 6 0 0 1-12 0z" fill="currentColor" fill-opacity=".18"/><path d="M10 5h12v7.5a6 6 0 0 1-12 0z"/><path d="M10 8H6.5v1.5a3.8 3.8 0 0 0 3.8 3.8M22 8h3.5v1.5a3.8 3.8 0 0 1-3.8 3.8"/><path d="M16 18.5V23"/><path d="M11 27h10M12.5 23h7" stroke="#E8A02A" stroke-width="2"/><path d="M14.2 9.5l1.8 1.6 1.8-1.6" stroke-opacity=".55"/></symbol>
@@ -473,9 +544,10 @@ tr[data-p] td{cursor:pointer}
 <button class="tile" style="--i:2" data-go="Tournaments"><div class="row"><div class="ico"><svg class="i2"><use href="#s-cup"/></svg></div><div class="go"><svg class="i"><use href="#arrow"/></svg></div></div><div><b>Tournaments</b><span class="s">Leagues and cups</span></div></button>
 <button class="tile" style="--i:3" data-go="Add Team"><div class="row"><div class="ico"><svg class="i2"><use href="#s-team"/></svg></div><div class="go"><svg class="i"><use href="#arrow"/></svg></div></div><div><b>Add Team</b><span class="s">Squads and captains</span></div></button>
 <button class="tile" style="--i:4" data-go="Match History"><div class="row"><div class="ico"><svg class="i2"><use href="#s-hist"/></svg></div><div class="go"><svg class="i"><use href="#arrow"/></svg></div></div><div><b>Scorebook</b><span class="s">Finished matches</span></div></button>
-<button class="tile w" style="--i:5" data-go="Player Stats"><div class="top"><div class="ico"><svg class="i2"><use href="#s-stats"/></svg></div><div class="tx"><b>Player Stats</b><span class="s">Runs, wickets and records</span></div><div class="go"><svg class="i"><use href="#arrow"/></svg></div></div><div class="sts"><div><small>Runs</small><b id="hr">0</b></div><div><small>Wickets</small><b id="hw">0</b></div><div><small>Matches</small><b id="hm">0</b></div></div></button>
+
 </main>
 
+<div id="hl"></div>
 </section>
 
 <section class="v f" id="v-set"><button class="btn g" data-go="Backup">Backup data</button><p class="sub" style="margin:6px 4px 14px">Saves all matches, teams and grounds to a file on this phone.</p><button class="btn g" data-go="Restore">Restore data</button><p class="sub" style="margin:6px 4px">Merges a backup file back into the app.</p><button class="sw" id="sw" hidden aria-hidden="true"></button></section>
@@ -542,12 +614,12 @@ function tst(m){var t=$('#toast');t.textContent=m;t.classList.add('show');clearT
 function isDark(){var t=root.getAttribute('data-theme');return t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches}
 try{var s0=localStorage.getItem('theme');if(s0==='light'||s0==='dark')root.setAttribute('data-theme',s0)}catch(e){}
 function sbar(c,dk){var C=window.Capacitor,S=C&&C.Plugins&&C.Plugins.StatusBar;if(S){try{S.setOverlaysWebView({overlay:false});S.setBackgroundColor({color:c});S.setStyle({style:dk?'DARK':'LIGHT'})}catch(e){}}}
-function sync(){var dk=isDark(),c=dk?'#0A2621':'#F2F5F1';document.querySelector('meta[name=theme-color]').setAttribute('content',c);sw.setAttribute('aria-checked',dk);sbar(c,dk)}
+function sync(){var dk=isDark(),c=dk?'#08201A':'#F1F7F3';document.querySelector('meta[name=theme-color]').setAttribute('content',c);sw.setAttribute('aria-checked',dk);sbar(c,dk)}
 function tgl(){var n=isDark()?'light':'dark';root.setAttribute('data-theme',n);sync();buzz();try{localStorage.setItem('theme',n)}catch(e){}}
 $('#themeBtn').onclick=tgl;sw.onclick=tgl;sync();
 /* views */
 function hs(){var Mm=rd('cs_m'),Tm=rd('cs_t'),mine={},r=0,w=0,n=0;Object.keys(Tm).forEach(function(k){if(Tm[k].my)mine[k]=1});var any=Object.keys(mine).length;Object.keys(Mm).forEach(function(id){var x=Mm[id],hit=!any;(x.I||[]).forEach(function(I){if(!any||mine[tk(x.t[I.t])]){hit=1;I.bats.forEach(function(p){r+=p.r})}if(!any||mine[tk(x.t[1-I.t])]){hit=1;I.bw.forEach(function(p){w+=p.w})}});if(hit)n++});$('#hr').textContent=r;$('#hw').textContent=w;$('#hm').textContent=n}
-function show(v,t){acHide();V=v;$$('.v').forEach(function(e){e.classList.toggle('on',e.id==='v-'+v)});var h=v==='home';document.body.classList.toggle('ishome',h);if(h)hs();
+function show(v,t){acHide();V=v;$$('.v').forEach(function(e){e.classList.toggle('on',e.id==='v-'+v)});var h=v==='home';document.body.classList.toggle('ishome',h);if(h)homeLists();
 $('#ttl').innerHTML=h?BR:vsT(t);fit();setTimeout(fitAll,30);if(v!=='score')closeDr();$('#mnBtn').style.display=v==='score'?'':'none';$('#lb use').setAttribute('href','#back');lb.setAttribute('aria-label','Back');lb.style.visibility=h?'hidden':'visible';
 var e=$('#v-'+v);if(e)e.scrollTop=0;var nv=$('.nav'),mp={home:'Home',his:'Match History',stt:'Player Stats'};nv.style.display=['setup','open','score','brk','res'].indexOf(v)>=0?'none':'flex';$$('.nav button').forEach(function(x){var on=x.dataset.go===mp[v];x.classList.toggle('on',on);if(on)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')})}
 function home(){show('home')}
@@ -632,7 +704,7 @@ I.or=(I.or||0)+w.r-r0;if(L&&I.b%6===0){I.nb=true;I.lb=I.cb;I.st^=1;if(!I.or)w.m=
 spk(s,k==='r'&&n==6);
 if(I.w>=10||I.b>=M.o*6||(M.inn&&I.r>M.I[0].r)){endInn();return}
 save();render()}
-function wkt(){var I=M.I[M.inn],hs=I.fh?['Run out','Obstructing the field','Handled the ball','Hit the ball twice']:['Bowled','Caught','LBW','Run out','Stumped','Hit wicket','Handled the ball','Obstructing the field','Hit the ball twice','Retired out','Retired hurt'],W={h:hs[0],w:I.st,f:'',dl:'',n:0};
+function wkt(){var I=M.I[M.inn],hs=I.fh?['Run out']:['Bowled','Caught','LBW','Run out','Stumped','Hit wicket','Retired hurt'],W={h:hs[0],w:I.st,f:'',dl:'',n:0};
 function keep(){var f=$('#fn');if(f)W.f=f.value}
 function draw(){var fl=W.h=='Caught'?'Catcher':W.h=='Run out'?'Thrower or fielder (optional)':'Wicketkeeper (optional)';
 dlg('<h3>Wicket</h3><div class="fl">How out?</div><div class="chips">'+hs.map(function(h){return '<button data-k="h" data-v="'+h+'"'+(W.h==h?' class="on"':'')+'>'+h+'</button>'}).join('')+'</div>'+
@@ -885,6 +957,12 @@ var Mm=rd('cs_m'),x=Mm[id];[a,b].forEach(function(n,i){var o=x.t[i];if(o!==n){x.
 dlg('<h3>Edit match</h3>'+(m.tid?'<p class="sub">Team names are fixed for tournament matches.</p>':'<div class="fl">Team 1</div><input class="in" id="ea" maxlength="200" value="'+esc(m.t[0])+'"><div class="fl">Team 2</div><input class="in" id="eb" maxlength="200" value="'+esc(m.t[1])+'">')+'<div class="fl">Ground</div><input class="in" id="eg" maxlength="200" value="'+esc(m.g)+'"><div class="fl">Date</div><input class="in" id="ed" maxlength="60" value="'+esc(m.d)+'"><div class="er" id="ee"></div><button class="btn" data-k="em" style="margin-top:6px">Save</button><div class="cx"><button class="tx" data-k="cx">Cancel</button></div>')}
 function reopen(id){var m=rd('cs_m')[id];if(!m)return;ask('Reopen this match?','It goes back to scoring so you can Undo the last balls and score them again. It finishes again when the innings ends.',function(){M=m;hload(id);M.st='score';M.inn=M.I.length-1;M.res='';M.w='';M.I[M.inn].nb=false;save();tst(H.length?'Tap Undo to step back':'No undo history for this older match');render()},'Reopen')}
 var TOP=[];
+function homeLists(){var Mm=rd('cs_m'),a=Object.keys(Mm).map(function(k){return Mm[k]}).filter(function(m){return m&&m.I&&m.t}),srt=function(x,y){return y.id-x.id},on=a.filter(function(m){return m.st!=='done'}).sort(srt),dn=a.filter(function(m){return m.st==='done'}).sort(srt),h='';
+if(on.length)h+='<div class="hh"><b>Ongoing matches</b><span>'+on.length+'</span></div>'+'<div class="hs-row'+(on.length==1?' one':'')+'">'+on.map(rcard).join('')+'</div>';
+if(dn.length)h+='<div class="hh"><b>Completed matches</b>'+(dn.length>5?'<button class="hm" data-go="Match History">See all</button>':'<span>'+dn.length+'</span>')+'</div>'+'<div class="hs-row'+(dn.length==1?' one':'')+'">'+dn.slice(0,5).map(mcard).join('')+'</div>';
+if(!h)h='<div class="note" style="margin-top:12px">No matches yet. Tap Start Match to begin scoring.</div>';
+$('#hl').innerHTML=h}
+$('#hl').onclick=function(e){var b=e.target.closest('[data-id]');if(b){ST=rd('cs_m');M=ST[b.dataset.id];if(!M)return;hload(M.id);resume();return}b=e.target.closest('[data-hm]');if(b)hid(b.dataset.hm)};
 /* navigation */
 function go(n){if(n==='Home')home();else if(n==='Start Match')openSetup();else if(n==='Resume Match')lst();else if(n==='Add Team')teams();else if(n==='Tournaments')trn();else if(n==='Match History')his();else if(n==='Player Stats')stt();else if(n==='Settings')show('set','Settings');else if(n==='Backup')bk();else if(n==='Restore')$('#rf').click()}
 lb.onclick=function(){buzz();
