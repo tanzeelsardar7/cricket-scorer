@@ -1,0 +1,284 @@
+import 'package:flutter/material.dart';
+import 'lists_pages.dart';
+import 'models.dart';
+import 'scoring_page.dart';
+import 'store.dart';
+import 'ui.dart';
+
+/// Opens a match at the right screen (setup, scoring or scorecard).
+void openMatch(BuildContext c, MatchData m) {
+  Widget page;
+  if (m.finished) {
+    page = ScorecardPage(m);
+  } else {
+    final i = m.inn;
+    if (i.done && m.cur == 0) {
+      m.startSecond();
+      Store.i.saveMatches();
+      page = OpeningPage(m);
+    } else if (i.done) {
+      m.finish();
+      Store.i.saveMatches();
+      page = ScorecardPage(m);
+    } else if (i.batters.isEmpty) {
+      page = OpeningPage(m);
+    } else {
+      page = ScoringPage(m);
+    }
+  }
+  go(c, page);
+}
+
+class StartMatchPage extends StatefulWidget {
+  final String? teamA, teamB;
+  final int? overs;
+  final Tournament? tournament;
+  final int? fixtureIndex;
+  const StartMatchPage(
+      {super.key, this.teamA, this.teamB, this.overs, this.tournament, this.fixtureIndex});
+
+  @override
+  State<StartMatchPage> createState() => _StartMatchPageState();
+}
+
+class _StartMatchPageState extends State<StartMatchPage> {
+  late String ta = widget.teamA ?? '';
+  late String tb = widget.teamB ?? '';
+  late final TextEditingController ground = TextEditingController();
+  late final TextEditingController overs =
+      TextEditingController(text: widget.overs?.toString() ?? '');
+  String? toss, elected;
+
+  @override
+  void dispose() {
+    ground.dispose();
+    overs.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    final a = ta.trim(), b = tb.trim(), g = ground.text.trim();
+    final o = int.tryParse(overs.text.trim());
+    if (a.isEmpty || b.isEmpty) {
+      snack(context, 'Enter both team names');
+      return;
+    }
+    if (a.toLowerCase() == b.toLowerCase()) {
+      snack(context, 'Team names must be different');
+      return;
+    }
+    if (g.isEmpty) {
+      snack(context, 'Enter the ground name');
+      return;
+    }
+    if (o == null || o < 1 || o > 50) {
+      snack(context, 'Overs must be between 1 and 50');
+      return;
+    }
+    if (toss == null) {
+      snack(context, 'Select the toss winner');
+      return;
+    }
+    if (elected == null) {
+      snack(context, 'Select bat or bowl');
+      return;
+    }
+    final m = MatchData(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      teamA: a,
+      teamB: b,
+      ground: g,
+      date: fmtDate(DateTime.now()),
+      overs: o,
+      tossWinner: toss!,
+      elected: elected!,
+      tournamentId: widget.tournament?.id,
+    );
+    m.innings.add(Innings(m.batFirst, m.bowlFirst));
+    Store.i.matches.add(m);
+    Store.i.saveMatches();
+    if (widget.tournament != null && widget.fixtureIndex != null) {
+      widget.tournament!.fixtures[widget.fixtureIndex!].matchId = m.id;
+      Store.i.saveTournaments();
+    }
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => OpeningPage(m)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final names = Store.i.teams.map((t) => t.name).toList();
+    final a = ta.trim(), b = tb.trim();
+    if (toss != null && toss != a && toss != b) toss = null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Start Match'), actions: const [ThemeButton()]),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          NameField(
+            label: 'Team A',
+            options: names,
+            initial: ta,
+            icon: Icons.shield_outlined,
+            onChanged: (v) => setState(() => ta = v),
+          ),
+          const SizedBox(height: 14),
+          NameField(
+            label: 'Team B',
+            options: names,
+            initial: tb,
+            icon: Icons.shield_outlined,
+            onChanged: (v) => setState(() => tb = v),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: ground,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Ground',
+              prefixIcon: Icon(Icons.stadium_outlined),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: overs,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Overs (1 - 50)',
+                  prefixIcon: Icon(Icons.timer_outlined),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Chip(
+              avatar: const Icon(Icons.calendar_today, size: 16),
+              label: Text(fmtDate(DateTime.now())),
+            ),
+          ]),
+          const SizedBox(height: 22),
+          if (a.isNotEmpty && b.isNotEmpty) ...[
+            const Text('Toss won by', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 10, children: [
+              for (final t in [a, b])
+                ChoiceChip(
+                  label: Text(t),
+                  selected: toss == t,
+                  onSelected: (_) => setState(() => toss = t),
+                ),
+            ]),
+            const SizedBox(height: 18),
+          ],
+          const Text('Elected to', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 10, children: [
+            for (final e in ['Bat', 'Bowl'])
+              ChoiceChip(
+                label: Text(e),
+                selected: elected == e,
+                onSelected: (_) => setState(() => elected = e),
+              ),
+          ]),
+          const SizedBox(height: 28),
+          FilledButton.icon(
+            onPressed: _start,
+            icon: const Icon(Icons.arrow_forward),
+            label: const Padding(padding: EdgeInsets.all(12), child: Text('Next')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class OpeningPage extends StatefulWidget {
+  final MatchData m;
+  const OpeningPage(this.m, {super.key});
+  @override
+  State<OpeningPage> createState() => _OpeningPageState();
+}
+
+class _OpeningPageState extends State<OpeningPage> {
+  String s = '', ns = '', bw = '';
+
+  void _go() {
+    final a = s.trim(), b = ns.trim(), c = bw.trim();
+    if (a.isEmpty || b.isEmpty || c.isEmpty) {
+      snack(context, 'Enter striker, non-striker and bowler');
+      return;
+    }
+    if (a.toLowerCase() == b.toLowerCase()) {
+      snack(context, 'Striker and non-striker must be different');
+      return;
+    }
+    final i = widget.m.inn;
+    i.batters = [Batter(a), Batter(b)];
+    i.striker = 0;
+    i.nonStriker = 1;
+    i.bowlers = [Bowler(c)];
+    i.curBowler = 0;
+    Store.i.saveMatches();
+    Navigator.pushReplacement(
+        context, MaterialPageRoute(builder: (_) => ScoringPage(widget.m)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.m;
+    final i = m.inn;
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Select Opening Players'), actions: const [ThemeButton()]),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(children: [
+              Icon(Icons.info_outline, color: cs.onPrimaryContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Innings ${m.cur + 1}: ${i.batting} batting, ${i.bowling} bowling'
+                  '${i.target > 0 ? '\nTarget: ${i.target}' : ''}',
+                  style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          NameField(
+              label: 'Striker',
+              options: Store.i.playersOf(i.batting),
+              onChanged: (v) => s = v,
+              icon: Icons.sports_cricket),
+          const SizedBox(height: 14),
+          NameField(
+              label: 'Non-striker',
+              options: Store.i.playersOf(i.batting),
+              onChanged: (v) => ns = v,
+              icon: Icons.sports_cricket),
+          const SizedBox(height: 14),
+          NameField(
+              label: 'Opening bowler',
+              options: Store.i.playersOf(i.bowling),
+              onChanged: (v) => bw = v,
+              icon: Icons.sports_baseball_outlined),
+          const SizedBox(height: 26),
+          FilledButton.icon(
+            onPressed: _go,
+            icon: const Icon(Icons.play_arrow),
+            label: const Padding(padding: EdgeInsets.all(12), child: Text('Start Scoring')),
+          ),
+        ],
+      ),
+    );
+  }
+}

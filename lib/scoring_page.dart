@@ -1,0 +1,857 @@
+import 'package:flutter/material.dart';
+import 'lists_pages.dart';
+import 'models.dart';
+import 'setup_pages.dart';
+import 'store.dart';
+import 'ui.dart';
+
+Color pillColor(String l) {
+  if (l.endsWith('W')) return const Color(0xFFE53935);
+  if (RegExp(r'^(Wd|Nb|B|Lb|P)').hasMatch(l)) return const Color(0xFFF57C00);
+  if (l == '4') return const Color(0xFF2E9E4F);
+  if (l == '6') return const Color(0xFF8E24AA);
+  return const Color(0xFF607D8B);
+}
+
+class ScoringPage extends StatefulWidget {
+  final MatchData m;
+  const ScoringPage(this.m, {super.key});
+  @override
+  State<ScoringPage> createState() => _ScoringPageState();
+}
+
+class _ScoringPageState extends State<ScoringPage> {
+  MatchData get m => widget.m;
+  Innings get inn => m.inn;
+  bool get locked => inn.needsBowler || inn.needsBatsman || inn.done || m.finished;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !m.finished) _next();
+    });
+  }
+
+  Future<void> _leave() async {
+    if (m.finished) {
+      Navigator.pop(context);
+      return;
+    }
+    final ok = await confirm(context, 'Leave match?',
+        'The match is saved. You can continue it from Resume Match.',
+        ok: 'Leave');
+    if (ok && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _undo() async {
+    if (m.finished) return;
+    if (inn.undo.isEmpty) {
+      snack(context, 'Nothing to undo');
+      return;
+    }
+    final ok = await confirm(context, 'Undo last ball?', 'The last scored ball will be removed.',
+        ok: 'Undo');
+    if (!ok || !mounted) return;
+    inn.undoLast();
+    Store.i.saveMatches();
+    setState(() {});
+  }
+
+  void _apply(String Function() f) {
+    final say = f();
+    Store.i.saveMatches();
+    setState(() {});
+    if (say.startsWith('Six')) {
+      Voice.say('Six! What a magnificent shot!', pitch: 1.2, rate: 0.42);
+    } else {
+      Voice.say(say);
+    }
+    _next();
+  }
+
+  Future<void> _next() async {
+    if (!mounted) return;
+    if (inn.done) {
+      await _inningsOver();
+      return;
+    }
+    if (inn.needsBatsman) await _pickBatsman();
+    if (mounted && !inn.needsBatsman && inn.needsBowler && !inn.done) await _pickBowler();
+  }
+
+  Future<void> _pickBatsman() async {
+    final used = inn.batters.map((b) => b.name.toLowerCase()).toSet();
+    final avail =
+        Store.i.playersOf(inn.batting).where((p) => !used.contains(p.toLowerCase())).toList();
+    final res = await showDialog<List<Object>>(
+        context: context, builder: (_) => _BatsmanDialog(avail));
+    if (res == null || !mounted) return;
+    inn.addBatter(res[0] as String, res[1] as bool);
+    Store.i.saveMatches();
+    setState(() {});
+  }
+
+  Future<void> _pickBowler() async {
+    final res = await showDialog<Object>(context: context, builder: (_) => _BowlerDialog(inn));
+    if (res == null || !mounted) return;
+    inn.setBowler(res);
+    Store.i.saveMatches();
+    setState(() {});
+  }
+
+  Future<void> _inningsOver() async {
+    if (!mounted) return;
+    if (m.cur == 0) {
+      final a = inn;
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Innings Break'),
+          content: Text(
+              '${a.batting} scored ${a.runs}/${a.wickets} in ${a.overs} overs.\n${a.bowling} need ${a.runs + 1} to win.'),
+          actions: [
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('Start 2nd Innings')),
+          ],
+        ),
+      );
+      m.startSecond();
+      Store.i.saveMatches();
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => OpeningPage(m)));
+    } else {
+      m.finish();
+      Store.i.saveMatches();
+      setState(() {});
+      Voice.applause();
+      Voice.say(m.winner.isEmpty ? 'The match is tied!' : '${m.result}. Congratulations ${m.winner}!');
+      if (!mounted) return;
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.emoji_events, size: 64, color: Color(0xFFFFB300)),
+          title: Text(m.winner.isEmpty ? 'Match Tied' : '${m.winner} Won!',
+              textAlign: TextAlign.center),
+          content: Text(m.result, textAlign: TextAlign.center),
+          actions: [
+            TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.pushReplacement(
+                      context, MaterialPageRoute(builder: (_) => ScorecardPage(m)));
+                },
+                child: const Text('Scorecard')),
+            FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.popUntil(context, (r) => r.isFirst);
+                },
+                child: const Text('Home')),
+          ],
+        ),
+      );
+    }
+  }
+
+  void _run(int r) {
+    if (locked) return;
+    _apply(() => inn.ball(kind: 'run', r: r, maxBalls: m.overs * 6));
+  }
+
+  Future<void> _custom() async {
+    if (locked) return;
+    final v = await showDialog<int>(context: context, builder: (_) => const _NumberDialog());
+    if (v == null) return;
+    _apply(() => inn.ball(kind: 'run', r: v, maxBalls: m.overs * 6));
+  }
+
+  Future<void> _extra(String k) async {
+    if (locked) return;
+    const opts = {
+      'wd': [0, 1, 2, 3, 4],
+      'nb': [0, 1, 2, 3, 4, 6],
+      'bye': [1, 2, 3, 4],
+      'lb': [1, 2, 3, 4],
+      'pen': [1, 2, 3, 4, 5],
+    };
+    const titles = {
+      'wd': 'Wide + extra runs',
+      'nb': 'No ball + runs off the bat',
+      'bye': 'Byes',
+      'lb': 'Leg byes',
+      'pen': 'Penalty runs',
+    };
+    final r = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titles[k]!),
+        content: Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final o in opts[k]!)
+            SizedBox(
+              width: 56,
+              height: 48,
+              child: FilledButton.tonal(
+                  onPressed: () => Navigator.pop(ctx, o),
+                  child: Text('$o', style: const TextStyle(fontSize: 18))),
+            ),
+        ]),
+      ),
+    );
+    if (r == null) return;
+    _apply(() => inn.ball(kind: k, r: r, maxBalls: m.overs * 6));
+  }
+
+  Future<void> _wicket() async {
+    if (locked) return;
+    final res = await showDialog<Map<String, dynamic>>(
+        context: context, builder: (_) => _WicketDialog(inn));
+    if (res == null) return;
+    _apply(() => inn.ball(
+          kind: 'wkt',
+          delivery: res['del'],
+          r: res['runs'],
+          outType: res['type'],
+          outNonStriker: res['non'],
+          fielder: res['f'],
+          maxBalls: m.overs * 6,
+        ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: _leave),
+          title: Text('${m.teamA} vs ${m.teamB}', style: const TextStyle(fontSize: 16), maxLines: 2),
+          actions: [
+            const ThemeButton(),
+            IconButton(tooltip: 'Undo', icon: const Icon(Icons.undo), onPressed: _undo),
+            PopupMenuButton<String>(
+              onSelected: (v) {
+                switch (v) {
+                  case 'swap':
+                    if (!locked) {
+                      inn.swap();
+                      Store.i.saveMatches();
+                      setState(() {});
+                    }
+                    break;
+                  case 'card':
+                    go(context, ScorecardPage(m));
+                    break;
+                  case 'voice':
+                    Store.i.setVoice(!Store.i.voice);
+                    setState(() {});
+                    break;
+                  case 'end':
+                    _endInnings();
+                    break;
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'swap', child: Text('Swap strike')),
+                const PopupMenuItem(value: 'card', child: Text('Full scorecard')),
+                PopupMenuItem(
+                    value: 'voice',
+                    child: Text(Store.i.voice ? 'Turn voice & sound off' : 'Turn voice & sound on')),
+                const PopupMenuItem(value: 'end', child: Text('End innings')),
+              ],
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              children: [
+                _scoreCard(),
+                const SizedBox(height: 8),
+                _batters(),
+                const SizedBox(height: 8),
+                _bowlerBox(),
+                const SizedBox(height: 8),
+                _banner(),
+                Opacity(
+                  opacity: locked ? 0.4 : 1,
+                  child: IgnorePointer(ignoring: locked, child: _pad()),
+                ),
+                const SizedBox(height: 10),
+                Opacity(
+                  opacity: locked ? 0.4 : 1,
+                  child: IgnorePointer(ignoring: locked, child: _extrasRow()),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _endInnings() async {
+    if (m.finished || inn.done) return;
+    final ok = await confirm(context, 'End innings?', 'The current innings will be closed.',
+        ok: 'End');
+    if (!ok || !mounted) return;
+    inn.endInnings();
+    Store.i.saveMatches();
+    setState(() {});
+    _next();
+  }
+
+  Widget _scoreCard() {
+    final left = m.overs * 6 - inn.balls;
+    String sub = 'Extras ${inn.extras}';
+    if (inn.target > 0) {
+      final need = inn.target - inn.runs;
+      final rrr = left > 0 ? (need * 6 / left).toStringAsFixed(2) : '-';
+      sub = 'Target ${inn.target}  |  Need $need from $left balls  |  RRR $rrr';
+    }
+    const w = TextStyle(color: Colors.white);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFF0E9F6E), Color(0xFF0B6E8F)]),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                  child: Text(inn.batting,
+                      style: w.copyWith(fontWeight: FontWeight.w700, fontSize: 15))),
+              Text('Innings ${m.cur + 1}', style: w.copyWith(fontSize: 12)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('${inn.runs}/${inn.wickets}',
+                  style: w.copyWith(fontSize: 36, fontWeight: FontWeight.w800)),
+              const SizedBox(width: 10),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('(${inn.overs}/${m.overs} ov)   CRR ${inn.crr.toStringAsFixed(2)}',
+                    style: w.copyWith(fontSize: 13)),
+              ),
+            ],
+          ),
+          Text(sub, style: w.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
+  Widget _batters() {
+    final cs = Theme.of(context).colorScheme;
+    final idx = [inn.striker, inn.nonStriker].where((i) => i >= 0).toList()..sort();
+    Widget header = Row(children: [
+      const Expanded(child: Text('Batter', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
+      for (final h in ['R', 'B', '4s', '6s', 'SR']) cell(h, w: h == 'SR' ? 46 : 32, bold: true, size: 12),
+    ]);
+    Widget row(int i) {
+      final b = inn.batters[i];
+      final onStrike = i == inn.striker;
+      return Container(
+        margin: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: onStrike ? cs.primary.withOpacity(0.35) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(children: [
+          Expanded(
+              child: Text(b.name,
+                  style: TextStyle(
+                      fontWeight: onStrike ? FontWeight.w800 : FontWeight.w500, fontSize: 14))),
+          cell('${b.runs}', w: 32, bold: true),
+          cell('${b.balls}', w: 32),
+          cell('${b.fours}', w: 32),
+          cell('${b.sixes}', w: 32),
+          cell(b.sr.toStringAsFixed(1), w: 46, size: 12),
+        ]),
+      );
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(children: [
+          header,
+          for (final i in idx) row(i),
+          if (idx.length < 2)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('Select next batsman', style: TextStyle(fontStyle: FontStyle.italic)),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _bowlerBox() {
+    final b = inn.curBowler >= 0 ? inn.bowlers[inn.curBowler] : null;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Expanded(child: Text('Bowler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
+            for (final h in ['O', 'M', 'R', 'W', 'ER']) cell(h, w: h == 'ER' ? 46 : 32, bold: true, size: 12),
+          ]),
+          const SizedBox(height: 4),
+          Row(children: [
+            Expanded(
+                child: Text(b?.name ?? '-',
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
+            cell(b?.overs ?? '0.0', w: 32),
+            cell('${b?.maidens ?? 0}', w: 32),
+            cell('${b?.runs ?? 0}', w: 32),
+            cell('${b?.wickets ?? 0}', w: 32, bold: true),
+            cell((b?.econ ?? 0).toStringAsFixed(1), w: 46, size: 12),
+          ]),
+          const Divider(height: 14),
+          Row(children: [
+            const Text('This over  ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final l in inn.thisOver)
+                    Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                          color: pillColor(l), borderRadius: BorderRadius.circular(14)),
+                      child: Text(l,
+                          style: const TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                    ),
+                ]),
+              ),
+            ),
+            Text('= ${inn.overRuns} Runs',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _banner() {
+    String? text, btn;
+    if (m.finished) {
+      text = 'Match finished: ${m.result}';
+      btn = 'Scorecard';
+    } else if (inn.done) {
+      text = 'Innings complete';
+      btn = m.cur == 0 ? 'Next Innings' : 'Result';
+    } else if (inn.needsBatsman) {
+      text = 'Wicket! Select the next batsman';
+      btn = 'Select Batsman';
+    } else if (inn.needsBowler) {
+      text = 'Over ${inn.balls ~/ 6} Complete - Select next bowler';
+      btn = 'Next Bowler';
+    }
+    if (text == null) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+          color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    color: cs.onTertiaryContainer, fontWeight: FontWeight.w700, fontSize: 13))),
+        FilledButton(
+          onPressed: m.finished ? () => go(context, ScorecardPage(m)) : _next,
+          child: Text(btn!),
+        ),
+      ]),
+    );
+  }
+
+  Widget _pad() {
+    return GridView.count(
+      crossAxisCount: 4,
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      childAspectRatio: 1.2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        _B('0', 'Dot', const Color(0xFF607D8B), () => _run(0)),
+        _B('1', 'Single', const Color(0xFF1E88E5), () => _run(1)),
+        _B('2', 'Double', const Color(0xFF1E88E5), () => _run(2)),
+        _B('3', 'Three', const Color(0xFF1E88E5), () => _run(3)),
+        _B('4', 'Four', const Color(0xFF2E9E4F), () => _run(4)),
+        _B('6', 'Six', const Color(0xFF8E24AA), () => _run(6)),
+        _B('...', 'Custom', const Color(0xFFF57C00), _custom),
+        _B('OUT', 'Wicket', const Color(0xFFE53935), _wicket),
+      ],
+    );
+  }
+
+  Widget _extrasRow() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _E('WD', 'Wide', () => _extra('wd')),
+        _E('NB', 'No ball', () => _extra('nb')),
+        _E('LB', 'Leg bye', () => _extra('lb')),
+        _E('B', 'Bye', () => _extra('bye')),
+        _E('PEN', 'Penalty', () => _extra('pen')),
+      ],
+    );
+  }
+}
+
+class _B extends StatelessWidget {
+  final String t, sub;
+  final Color c;
+  final VoidCallback onTap;
+  const _B(this.t, this.sub, this.c, this.onTap);
+  @override
+  Widget build(BuildContext context) => Material(
+        color: c,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(t,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+              Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ],
+          ),
+        ),
+      );
+}
+
+class _E extends StatelessWidget {
+  final String t, sub;
+  final VoidCallback onTap;
+  const _E(this.t, this.sub, this.onTap);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        child: Column(children: [
+          Material(
+            color: const Color(0xFFF57C00),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 50,
+                height: 50,
+                child: Center(
+                    child: Text(t,
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14))),
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(sub, style: const TextStyle(fontSize: 11)),
+        ]),
+      );
+}
+
+class _NumberDialog extends StatefulWidget {
+  const _NumberDialog();
+  @override
+  State<_NumberDialog> createState() => _NumberDialogState();
+}
+
+class _NumberDialogState extends State<_NumberDialog> {
+  final c = TextEditingController();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Custom runs'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+              labelText: 'Runs off the bat', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () {
+                final v = int.tryParse(c.text.trim());
+                if (v != null && v >= 0 && v <= 99) Navigator.pop(context, v);
+              },
+              child: const Text('Add')),
+        ],
+      );
+}
+
+class _BatsmanDialog extends StatefulWidget {
+  final List<String> avail;
+  const _BatsmanDialog(this.avail);
+  @override
+  State<_BatsmanDialog> createState() => _BatsmanDialogState();
+}
+
+class _BatsmanDialogState extends State<_BatsmanDialog> {
+  final c = TextEditingController();
+  bool asStriker = true;
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Select Next Batsman'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (widget.avail.isNotEmpty) ...[
+                const Text('Available players', style: TextStyle(fontWeight: FontWeight.w700)),
+                for (final p in widget.avail)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(p),
+                    onTap: () => setState(() => c.text = p),
+                  ),
+                const Divider(),
+              ],
+              TextField(
+                controller: c,
+                onChanged: (_) => setState(() {}),
+                textCapitalization: TextCapitalization.words,
+                maxLength: 200,
+                decoration: InputDecoration(
+                  labelText: 'Batsman name',
+                  counterText: '',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: c.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear), onPressed: () => setState(() => c.clear())),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(
+                    label: const Text('As striker'),
+                    selected: asStriker,
+                    onSelected: (_) => setState(() => asStriker = true)),
+                ChoiceChip(
+                    label: const Text('As non-striker'),
+                    selected: !asStriker,
+                    onSelected: (_) => setState(() => asStriker = false)),
+              ]),
+            ]),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: c.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(context, <Object>[c.text.trim(), asStriker]),
+            child: const Text('Confirm'),
+          ),
+        ],
+      );
+}
+
+class _BowlerDialog extends StatefulWidget {
+  final Innings inn;
+  const _BowlerDialog(this.inn);
+  @override
+  State<_BowlerDialog> createState() => _BowlerDialogState();
+}
+
+class _BowlerDialogState extends State<_BowlerDialog> {
+  String name = '';
+  @override
+  Widget build(BuildContext context) {
+    final inn = widget.inn;
+    final used = inn.bowlers.map((b) => b.name.toLowerCase()).toSet();
+    final avail =
+        Store.i.playersOf(inn.bowling).where((p) => !used.contains(p.toLowerCase())).toList();
+    return AlertDialog(
+      title: Text('Over ${inn.balls ~/ 6} Complete'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Select next bowler', style: TextStyle(fontWeight: FontWeight.w700)),
+            for (int i = 0; i < inn.bowlers.length; i++)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(inn.bowlers[i].name),
+                subtitle: Text(
+                    'O ${inn.bowlers[i].overs}   M ${inn.bowlers[i].maidens}   R ${inn.bowlers[i].runs}   W ${inn.bowlers[i].wickets}'),
+                trailing: FilledButton.tonal(
+                  onPressed: i == inn.lastBowler ? null : () => Navigator.pop(context, i),
+                  child: const Text('Select'),
+                ),
+              ),
+            const Divider(),
+            NameField(
+              label: 'Enter new bowler',
+              options: avail,
+              onChanged: (v) => name = v,
+              icon: Icons.sports_baseball_outlined,
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: () {
+                final n = name.trim();
+                if (n.isEmpty) return;
+                final last = inn.lastBowler >= 0 ? inn.bowlers[inn.lastBowler].name : '';
+                if (n.toLowerCase() == last.toLowerCase()) {
+                  snack(context, 'The same bowler cannot bowl two overs in a row');
+                  return;
+                }
+                Navigator.pop(context, n);
+              },
+              child: const Text('Add & Select'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _WicketDialog extends StatefulWidget {
+  final Innings inn;
+  const _WicketDialog(this.inn);
+  @override
+  State<_WicketDialog> createState() => _WicketDialogState();
+}
+
+class _WicketDialogState extends State<_WicketDialog> {
+  static const types = {
+    'normal': ['Bowled', 'Caught', 'LBW', 'Run out', 'Stumped', 'Hit wicket'],
+    'wd': ['Stumped', 'Run out', 'Hit wicket'],
+    'nb': ['Run out'],
+  };
+  String del = 'normal', type = 'Bowled', fielder = '';
+  bool non = false;
+  int runs = 0;
+
+  void _fixType() {
+    if (!types[del]!.contains(type)) type = types[del]!.first;
+    fielder = '';
+    if (type != 'Run out') {
+      runs = 0;
+      non = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inn = widget.inn;
+    final bn = inn.striker >= 0 ? inn.batters[inn.striker].name : '';
+    final nn = inn.nonStriker >= 0 ? inn.batters[inn.nonStriker].name : '';
+    final needF = ['Caught', 'Run out', 'Stumped'].contains(type);
+    return AlertDialog(
+      title: const Text('Record Wicket'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Delivery', style: TextStyle(fontWeight: FontWeight.w700)),
+            Wrap(spacing: 8, children: [
+              for (final e in {'normal': 'Normal', 'wd': 'Wide', 'nb': 'No ball'}.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: del == e.key,
+                  onSelected: (_) => setState(() {
+                    del = e.key;
+                    _fixType();
+                  }),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            const Text('Dismissal', style: TextStyle(fontWeight: FontWeight.w700)),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: type,
+              items: [for (final t in types[del]!) DropdownMenuItem(value: t, child: Text(t))],
+              onChanged: (v) => setState(() {
+                type = v!;
+                _fixType();
+              }),
+            ),
+            if (type == 'Run out') ...[
+              const SizedBox(height: 8),
+              const Text('Dismissed batsman', style: TextStyle(fontWeight: FontWeight.w700)),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(
+                    label: Text(bn), selected: !non, onSelected: (_) => setState(() => non = false)),
+                ChoiceChip(
+                    label: Text(nn), selected: non, onSelected: (_) => setState(() => non = true)),
+              ]),
+              const SizedBox(height: 8),
+              const Text('Runs completed', style: TextStyle(fontWeight: FontWeight.w700)),
+              Wrap(spacing: 8, children: [
+                for (final r in [0, 1, 2, 3])
+                  ChoiceChip(
+                      label: Text('$r'), selected: runs == r, onSelected: (_) => setState(() => runs = r)),
+              ]),
+            ],
+            if (needF) ...[
+              const SizedBox(height: 12),
+              NameField(
+                key: ValueKey(type),
+                label: type == 'Caught'
+                    ? 'Catcher'
+                    : (type == 'Run out' ? 'Thrown by / fielder' : 'Wicketkeeper'),
+                options: Store.i.playersOf(inn.bowling),
+                onChanged: (v) => fielder = v.trim(),
+              ),
+            ],
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+              context, {'del': del, 'type': type, 'non': non, 'runs': runs, 'f': fielder}),
+          child: const Text('Confirm'),
+        ),
+      ],
+    );
+  }
+}
