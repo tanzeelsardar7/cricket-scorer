@@ -38,3 +38,14 @@ For ball-by-ball voice on Android 11+, add this inside `<manifest>` of `android/
 - Every match is saved when started and after every ball: Resume Match shows ongoing matches, Match History keeps completed ones, with full scorecards
 - Add Team (one captain per team and players), Tournaments (league fixtures and points table), Player Stats (batting and bowling details)
 - Light/dark toggle on every page, voice announcement of every ball, Settings page
+
+## Latest additions
+
+- Single "Start New Match" button at the top of the home screen
+- Full match cards (live and completed) on the home screen
+- Team and player names are saved on the device automatically; a dropdown button on the left of every name box lists saved names
+- Settings: dark theme, voice on/off and speed, applause sound, vibration, ask-before-undo, match defaults, backup/restore via clipboard, delete all data
+- Extras use umpire signals (wide, no ball, leg bye, bye); penalty runs are under the three-dots Custom button
+- Large vertical OUT button; wider 4 and 6 buttons; no tick marks on selections
+
+- App icon from your logo (`assets/logo.png`), generated automatically in the GitHub build, and an animated splash screen shorter than 1 second
