@@ -47,6 +47,12 @@ jobs:
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
 
+      - name: Show generated native splash resources
+        run: |
+          ls android/app/src/main/res/values-v31 || true
+          cat android/app/src/main/res/values-v31/styles.xml || true
+          cat android/app/src/main/res/drawable/launch_background.xml || true
+
       - run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
