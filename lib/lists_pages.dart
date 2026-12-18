@@ -695,8 +695,12 @@ class SettingsPage extends StatelessWidget {
             _seg<int>(st.modeN.value, const {0: 'System', 1: 'Light', 2: 'Dark'}, st.setMode),
             const Padding(
                 padding: EdgeInsets.fromLTRB(16, 14, 16, 2), child: Text('Text size')),
-            _seg<double>(st.scaleN.value, const {0.9: 'Small', 1.0: 'Normal', 1.15: 'Large', 1.3: 'Extra'},
-                st.setScale),
+            _seg<int>(
+                const [0.9, 1.0, 1.15, 1.3].indexOf(st.scaleN.value) < 0
+                    ? 1
+                    : const [0.9, 1.0, 1.15, 1.3].indexOf(st.scaleN.value),
+                const {0: 'Small', 1: 'Normal', 2: 'Large', 3: 'Extra'},
+                (i) => st.setScale(const [0.9, 1.0, 1.15, 1.3][i])),
             _head('VOICE & SOUND'),
             SwitchListTile(
               secondary: const Icon(Icons.record_voice_over_outlined),
