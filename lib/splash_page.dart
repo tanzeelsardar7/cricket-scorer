@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'home_page.dart';
 
-/// Same colour, logo and size as the native Android splash (132dp, #04290C),
-/// so the hand-over is seamless. Then a short animation (under 1 second).
+/// Matches the native Android splash exactly (same colour, same logo, 190dp),
+/// separately for light and dark system theme. Short animation (under 1 second).
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
   @override
@@ -11,15 +11,13 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateMixin {
-  static const double _logo = 132;
+  static const double _logo = 190;
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
-  // starts at exactly the native size, gentle pulse, back to 1.0
   late final Animation<double> _scale = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.08).chain(CurveTween(curve: Curves.easeOut)), weight: 50),
-    TweenSequenceItem(tween: Tween(begin: 1.08, end: 1.0).chain(CurveTween(curve: Curves.easeIn)), weight: 50),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.06).chain(CurveTween(curve: Curves.easeOut)), weight: 50),
+    TweenSequenceItem(tween: Tween(begin: 1.06, end: 1.0).chain(CurveTween(curve: Curves.easeIn)), weight: 50),
   ]).animate(_c);
-  late final Animation<double> _text = CurvedAnimation(parent: _c, curve: const Interval(0.25, 0.9));
 
   @override
   void initState() {
@@ -49,30 +47,19 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
+    // The native splash follows the system theme, so this one does too.
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return Scaffold(
-      backgroundColor: const Color(0xFF04290C),
-      body: LayoutBuilder(
-        builder: (context, box) => Stack(children: [
-          Center(
-            child: ScaleTransition(
-              scale: _scale,
-              child: Image.asset('assets/splash_logo.png', width: _logo, height: _logo),
-            ),
+      backgroundColor: dark ? const Color(0xFF01410F) : const Color(0xFFF4F8F4),
+      body: Center(
+        child: ScaleTransition(
+          scale: _scale,
+          child: Image.asset(
+            dark ? 'assets/splash_logo.png' : 'assets/splash_logo_light.png',
+            width: _logo,
+            height: _logo,
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: box.maxHeight / 2 + _logo / 2 + 20,
-            child: FadeTransition(
-              opacity: _text,
-              child: const Center(
-                child: Text('Cricket Scorer',
-                    style: TextStyle(
-                        color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: 1)),
-              ),
-            ),
-          ),
-        ]),
+        ),
       ),
     );
   }

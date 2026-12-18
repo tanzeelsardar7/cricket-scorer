@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'lists_pages.dart';
 import 'setup_pages.dart';
 import 'store.dart';
@@ -38,13 +39,40 @@ Widget _pageFor(String l) {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final GlobalKey<ScaffoldState> _key = GlobalKey<ScaffoldState>();
+  DateTime? _last;
+
+  void _back() {
+    if (_key.currentState?.isDrawerOpen ?? false) {
+      _key.currentState!.closeDrawer();
+      return;
+    }
+    final now = DateTime.now();
+    if (_last == null || now.difference(_last!) > const Duration(seconds: 2)) {
+      _last = now;
+      snack(context, 'Press back again to exit');
+    } else {
+      SystemNavigator.pop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        key: _key,
       appBar: AppBar(
         title: const Text('Cricket Scorer', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: const [ThemeButton()],
@@ -166,7 +194,7 @@ class HomePage extends StatelessWidget {
           ),
         );
       }),
-    );
+    ));
   }
 }
 

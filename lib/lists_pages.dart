@@ -156,21 +156,23 @@ class HistoryPage extends StatelessWidget {
 
 class ScorecardPage extends StatefulWidget {
   final MatchData m;
-  const ScorecardPage(this.m, {super.key});
+  final int tab;
+  final int? inningsIndex;
+  const ScorecardPage(this.m, {super.key, this.tab = 0, this.inningsIndex});
   @override
   State<ScorecardPage> createState() => _ScorecardPageState();
 }
 
 class _ScorecardPageState extends State<ScorecardPage> {
   MatchData get m => widget.m;
-  late int idx = widget.m.innings.length - 1;
+  late int idx = widget.inningsIndex ?? widget.m.innings.length - 1;
 
   Widget _head(List<String> h) => Row(children: [
         Expanded(child: Text(h.first, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
         for (final x in h.skip(1)) cell(x, w: x.length > 2 ? 44 : 34, bold: true, size: 12),
       ]);
 
-  Widget _inn(BuildContext context, Innings i) {
+  Widget _batting(Innings i) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -203,10 +205,18 @@ class _ScorecardPageState extends State<ScorecardPage> {
           const SizedBox(height: 4),
           Text('Total ${i.runs}/${i.wickets} in ${i.overs} overs',
               style: const TextStyle(fontWeight: FontWeight.w700)),
-          if (i.fow.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text('Fall of wickets: ${i.fow.join(',  ')}', style: const TextStyle(fontSize: 11)),
-          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _bowling(Innings i) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${i.bowling} bowling',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const Divider(),
           _head(['Bowler', 'O', 'M', 'R', 'W', 'ER']),
           for (final b in i.bowlers)
@@ -468,7 +478,8 @@ class _ScorecardPageState extends State<ScorecardPage> {
   Widget build(BuildContext context) {
     final i = m.innings[idx];
     return DefaultTabController(
-      length: 5,
+      length: 6,
+      initialIndex: widget.tab,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Match Details'),
@@ -477,7 +488,8 @@ class _ScorecardPageState extends State<ScorecardPage> {
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
-              Tab(text: 'Scorecard'),
+              Tab(text: 'Batting'),
+              Tab(text: 'Bowling'),
               Tab(text: 'Overs'),
               Tab(text: 'Partnerships'),
               Tab(text: 'Extras & FOW'),
@@ -501,7 +513,8 @@ class _ScorecardPageState extends State<ScorecardPage> {
             ),
           Expanded(
             child: TabBarView(children: [
-              ListView(padding: const EdgeInsets.all(12), children: [_inn(context, i)]),
+              ListView(padding: const EdgeInsets.all(12), children: [_batting(i)]),
+              ListView(padding: const EdgeInsets.all(12), children: [_bowling(i)]),
               _overs(i),
               _parts(i),
               _extras(i),

@@ -18,8 +18,11 @@ class _ScoringPageState extends State<ScoringPage> {
   Innings get inn => m.inn;
   bool get locked => inn.needsBowler || inn.needsBatsman || inn.done || m.finished;
 
+  final ScrollController _overScroll = ScrollController();
+
   @override
   void dispose() {
+    _overScroll.dispose();
     WakelockPlus.disable();
     super.dispose();
   }
@@ -247,17 +250,12 @@ class _ScoringPageState extends State<ScoringPage> {
             IconButton(tooltip: 'Undo', icon: const Icon(Icons.undo), onPressed: _undo),
             PopupMenuButton<String>(
               onSelected: (v) {
+                if (v.startsWith('tab')) {
+                  go(context,
+                      ScorecardPage(m, tab: int.parse(v.substring(3)), inningsIndex: m.cur));
+                  return;
+                }
                 switch (v) {
-                  case 'swap':
-                    if (!locked) {
-                      inn.swap();
-                      Store.i.saveMatches();
-                      setState(() {});
-                    }
-                    break;
-                  case 'card':
-                    go(context, ScorecardPage(m));
-                    break;
                   case 'voice':
                     Store.i.setVoice(!Store.i.voice);
                     setState(() {});
@@ -271,8 +269,12 @@ class _ScoringPageState extends State<ScoringPage> {
                 }
               },
               itemBuilder: (_) => [
-                const PopupMenuItem(value: 'swap', child: Text('Swap strike')),
-                const PopupMenuItem(value: 'card', child: Text('Full scorecard')),
+                const PopupMenuItem(value: 'tab0', child: Text('Batting scorecard')),
+                const PopupMenuItem(value: 'tab1', child: Text('Bowling scorecard')),
+                const PopupMenuItem(value: 'tab2', child: Text('Over scorecard')),
+                const PopupMenuItem(value: 'tab3', child: Text('Partnerships')),
+                const PopupMenuItem(value: 'tab4', child: Text('Extras & fall of wickets')),
+                const PopupMenuItem(value: 'tab5', child: Text('Match summary')),
                 PopupMenuItem(
                     value: 'voice',
                     child: Text(Store.i.voice ? 'Turn voice & sound off' : 'Turn voice & sound on')),
@@ -302,6 +304,11 @@ class _ScoringPageState extends State<ScoringPage> {
                 Opacity(
                   opacity: locked ? 0.4 : 1,
                   child: IgnorePointer(ignoring: locked, child: _extrasRow()),
+                ),
+                const SizedBox(height: 12),
+                Opacity(
+                  opacity: locked ? 0.4 : 1,
+                  child: IgnorePointer(ignoring: locked, child: _outBtn()),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -485,6 +492,12 @@ class _ScoringPageState extends State<ScoringPage> {
         .where((l) => !(l.startsWith('Wd') || l.startsWith('Nb') || l.startsWith('P')))
         .length;
     final empty = legal >= 6 ? 0 : 6 - legal;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_overScroll.hasClients) {
+        _overScroll.animateTo(_overScroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      }
+    });
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -525,29 +538,35 @@ class _ScoringPageState extends State<ScoringPage> {
             ),
           ]),
           const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final l in inn.thisOver)
-              Container(
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                    color: pillColor(l), borderRadius: BorderRadius.circular(16)),
-                child: Text(l,
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-              ),
-            if (!inn.needsBowler)
-              for (int k = 0; k < empty; k++)
+          SingleChildScrollView(
+            controller: _overScroll,
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final l in inn.thisOver)
                 Container(
-                  width: 30,
-                  height: 30,
+                  margin: const EdgeInsets.only(right: 6),
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: cs.outline.withOpacity(0.5)),
-                  ),
+                      color: pillColor(l), borderRadius: BorderRadius.circular(17)),
+                  child: Text(l,
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
-          ]),
+              if (!inn.needsBowler)
+                for (int k = 0; k < empty; k++)
+                  Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: cs.outline.withOpacity(0.5)),
+                    ),
+                  ),
+            ]),
+          ),
         ]),
       ),
     );
@@ -593,54 +612,51 @@ class _ScoringPageState extends State<ScoringPage> {
     const gap = 8.0;
     const h = 64.0;
     Widget sized(Widget w) => SizedBox(height: h, child: w);
-    final row1 = Row(children: [
-      Expanded(child: sized(_B('0', 'Dot', const Color(0xFF607D8B), () => _run(0)))),
-      const SizedBox(width: gap),
-      Expanded(child: sized(_B('1', 'Single', const Color(0xFF1E88E5), () => _run(1)))),
-      const SizedBox(width: gap),
-      Expanded(child: sized(_B('2', 'Double', const Color(0xFF1E88E5), () => _run(2)))),
-      const SizedBox(width: gap),
-      Expanded(child: sized(_B('3', 'Three', const Color(0xFF1E88E5), () => _run(3)))),
+    return Column(children: [
+      Row(children: [
+        Expanded(child: sized(_B('0', 'Dot', const Color(0xFF607D8B), () => _run(0)))),
+        const SizedBox(width: gap),
+        Expanded(child: sized(_B('1', 'Single', const Color(0xFF1E88E5), () => _run(1)))),
+        const SizedBox(width: gap),
+        Expanded(child: sized(_B('2', 'Double', const Color(0xFF1E88E5), () => _run(2)))),
+        const SizedBox(width: gap),
+        Expanded(child: sized(_B('3', 'Three', const Color(0xFF1E88E5), () => _run(3)))),
+      ]),
+      const SizedBox(height: gap),
+      Row(children: [
+        Expanded(flex: 5, child: sized(_B('4', 'Four', const Color(0xFF2E9E4F), () => _run(4)))),
+        const SizedBox(width: gap),
+        Expanded(flex: 6, child: sized(_B('6', 'Six', const Color(0xFF8E24AA), () => _run(6)))),
+        const SizedBox(width: gap),
+        Expanded(flex: 3, child: sized(_B('...', 'Custom', const Color(0xFFF57C00), _custom))),
+      ]),
     ]);
-    final row2 = Row(children: [
-      Expanded(flex: 5, child: sized(_B('4', 'Four', const Color(0xFF2E9E4F), () => _run(4)))),
-      const SizedBox(width: gap),
-      Expanded(flex: 6, child: sized(_B('6', 'Six', const Color(0xFF8E24AA), () => _run(6)))),
-      const SizedBox(width: gap),
-      Expanded(flex: 3, child: sized(_B('...', 'Custom', const Color(0xFFF57C00), _custom))),
-    ]);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(
-        flex: 4,
-        child: Column(children: [row1, const SizedBox(height: gap), row2]),
-      ),
-      const SizedBox(width: gap),
-      Expanded(
-        flex: 1,
-        child: SizedBox(
-          height: h * 2 + gap,
-          child: Material(
-            color: const Color(0xFFE53935),
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: _wicket,
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  UmpireSignal('out', size: 34),
-                  SizedBox(height: 6),
-                  Text('OUT',
-                      style: TextStyle(
-                          color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text('Wicket', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                ],
-              ),
-            ),
+  }
+
+  Widget _outBtn() {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: Material(
+        color: const Color(0xFFE53935),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _wicket,
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              UmpireSignal('out', size: 30),
+              SizedBox(width: 12),
+              Text('OUT',
+                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+              SizedBox(width: 10),
+              Text('Wicket', style: TextStyle(color: Colors.white70, fontSize: 14)),
+            ],
           ),
         ),
       ),
-    ]);
+    );
   }
 
   Widget _extrasRow() {
