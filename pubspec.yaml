@@ -13,6 +13,7 @@ dependencies:
   flutter_tts: ^4.0.2
   audioplayers: ^6.1.0
   flutter_native_splash: ^2.4.1
+  wakelock_plus: ^1.2.8
 
 dev_dependencies:
   flutter_lints: ^4.0.0
