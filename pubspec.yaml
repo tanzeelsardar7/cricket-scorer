@@ -12,11 +12,11 @@ dependencies:
   shared_preferences: ^2.2.3
   flutter_tts: ^4.0.2
   audioplayers: ^6.1.0
+  flutter_native_splash: ^2.4.1
 
 dev_dependencies:
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.14.1
-  flutter_native_splash: ^2.4.1
 
 flutter:
   uses-material-design: true
@@ -24,6 +24,7 @@ flutter:
     - assets/applause.wav
     - assets/logo.png
     - assets/splash_logo.png
+    - assets/splash_icon_12.png
 
 flutter_launcher_icons:
   android: true
@@ -34,8 +35,16 @@ flutter_launcher_icons:
 
 flutter_native_splash:
   color: "#04290C"
+  color_dark: "#04290C"
   image: assets/splash_logo.png
+  image_dark: assets/splash_logo.png
+  android: true
+  ios: false
+  web: false
+  fullscreen: false
+  android_gravity: center
   android_12:
     color: "#04290C"
-    image: assets/icon_foreground.png
-    icon_background_color: "#05400F"
+    color_dark: "#04290C"
+    image: assets/splash_icon_12.png
+    image_dark: assets/splash_icon_12.png
