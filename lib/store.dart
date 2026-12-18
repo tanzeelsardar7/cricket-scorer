@@ -28,6 +28,7 @@ class Store extends ChangeNotifier {
   List<Team> teams = [];
   List<MatchData> matches = [];
   List<Tournament> tournaments = [];
+  List<String> grounds = [];
 
   bool get dark => darkN.value;
 
@@ -49,6 +50,7 @@ class Store extends ChangeNotifier {
     rate = _p.getDouble('rate') ?? 0.5;
     defOvers = _p.getInt('defOvers') ?? 0;
     defGround = _p.getString('defGround') ?? '';
+    grounds = _list('grounds').map((e) => e.toString()).toList();
     teams = _list('teams').map((e) => Team.fromJson(Map<String, dynamic>.from(e))).toList();
     try {
       matches = _list('matches').map((e) => MatchData.fromJson(Map<String, dynamic>.from(e))).toList();
@@ -101,6 +103,15 @@ class Store extends ChangeNotifier {
     defGround = ground;
     _p.setInt('defOvers', overs);
     _p.setString('defGround', ground);
+    notifyListeners();
+  }
+
+  /// Saves a ground (stadium) name so it appears in the dropdown.
+  void rememberGround(String name) {
+    final n = name.trim();
+    if (n.isEmpty || grounds.any((g) => g.toLowerCase() == n.toLowerCase())) return;
+    grounds.add(n);
+    _p.setString('grounds', jsonEncode(grounds));
     notifyListeners();
   }
 
@@ -170,6 +181,8 @@ class Store extends ChangeNotifier {
     teams = [];
     matches = [];
     tournaments = [];
+    grounds = [];
+    _p.setString('grounds', '[]');
     saveTeams();
     saveMatches();
     saveTournaments();
