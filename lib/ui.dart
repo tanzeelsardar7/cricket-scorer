@@ -1,5 +1,6 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'store.dart';
 
@@ -52,7 +53,7 @@ class Voice {
   static final AudioPlayer _ap = AudioPlayer();
   static bool _ready = false;
 
-  static Future<void> say(String t, {double pitch = 1.0, double rate = 0.5}) async {
+  static Future<void> say(String t, {double pitch = 1.0, double? rate}) async {
     if (!Store.i.voice) return;
     try {
       if (!_ready) {
@@ -61,21 +62,30 @@ class Voice {
       }
       await _tts.stop();
       await _tts.setPitch(pitch);
-      await _tts.setSpeechRate(rate);
+      await _tts.setSpeechRate(rate ?? Store.i.rate);
       await _tts.speak(t);
     } catch (_) {}
   }
 
   static Future<void> applause() async {
-    if (!Store.i.voice) return;
+    if (!Store.i.sound) return;
     try {
       await _ap.play(AssetSource('applause.wav'));
     } catch (_) {}
   }
 }
 
-/// Text field with a dropdown of suggestions (shows all suggestions on tap).
-class NameField extends StatelessWidget {
+void haptic({bool strong = false}) {
+  if (!Store.i.haptic) return;
+  if (strong) {
+    HapticFeedback.heavyImpact();
+  } else {
+    HapticFeedback.lightImpact();
+  }
+}
+
+/// Text field with a dropdown button on the left to pick a saved name.
+class NameField extends StatefulWidget {
   final String label, initial;
   final List<String> options;
   final ValueChanged<String> onChanged;
@@ -90,26 +100,130 @@ class NameField extends StatelessWidget {
   });
 
   @override
+  State<NameField> createState() => _NameFieldState();
+}
+
+class _NameFieldState extends State<NameField> {
+  late final TextEditingController c = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    FocusScope.of(context).unfocus();
+    final opts = widget.options;
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: opts.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No saved names yet. Type a name and it will be saved for next time.'),
+              )
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                    child: Text(widget.label,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  ),
+                  for (final o in opts) ListTile(title: Text(o), onTap: () => Navigator.pop(ctx, o)),
+                ],
+              ),
+      ),
+    );
+    if (v != null) {
+      c.text = v;
+      widget.onChanged(v);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Autocomplete<String>(
-      initialValue: TextEditingValue(text: initial),
-      optionsBuilder: (v) =>
-          options.where((o) => o.toLowerCase().contains(v.text.toLowerCase())),
-      onSelected: onChanged,
-      fieldViewBuilder: (ctx, c, f, _) => TextField(
-        controller: c,
-        focusNode: f,
-        maxLength: 200,
-        textCapitalization: TextCapitalization.words,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          labelText: label,
-          counterText: '',
-          prefixIcon: Icon(icon),
-          suffixIcon: options.isEmpty ? null : const Icon(Icons.arrow_drop_down),
-          border: const OutlineInputBorder(),
+    return TextField(
+      controller: c,
+      maxLength: 200,
+      textCapitalization: TextCapitalization.words,
+      onChanged: widget.onChanged,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        counterText: '',
+        border: const OutlineInputBorder(),
+        prefixIcon: IconButton(
+          tooltip: 'Select saved name',
+          icon: const Icon(Icons.arrow_drop_down_circle_outlined),
+          onPressed: _pick,
         ),
       ),
     );
   }
+}
+
+/// Simple stick-figure umpire signal. kind: wd | nb | lb | bye | out
+class UmpireSignal extends StatelessWidget {
+  final String kind;
+  final double size;
+  final Color color;
+  const UmpireSignal(this.kind, {super.key, this.size = 36, this.color = Colors.white});
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _UmpirePainter(kind, color));
+}
+
+class _UmpirePainter extends CustomPainter {
+  final String kind;
+  final Color color;
+  _UmpirePainter(this.kind, this.color);
+
+  @override
+  void paint(Canvas canvas, Size sz) {
+    final s = sz.width;
+    Offset p(double x, double y) => Offset(x * s, y * s);
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = s * 0.075
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final fill = Paint()..color = color;
+    canvas.drawCircle(p(0.5, 0.17), s * 0.1, fill); // head
+    canvas.drawLine(p(0.5, 0.29), p(0.5, 0.62), line); // body
+    final sh = p(0.5, 0.36); // shoulder
+    switch (kind) {
+      case 'wd': // both arms stretched out
+        canvas.drawLine(sh, p(0.05, 0.36), line);
+        canvas.drawLine(sh, p(0.95, 0.36), line);
+        break;
+      case 'nb': // one arm stretched out
+        canvas.drawLine(sh, p(0.95, 0.36), line);
+        canvas.drawLine(sh, p(0.36, 0.58), line);
+        break;
+      case 'bye': // one arm raised
+        canvas.drawLine(sh, p(0.72, 0.03), line);
+        canvas.drawLine(sh, p(0.36, 0.58), line);
+        break;
+      case 'lb': // hand touching raised knee
+        canvas.drawLine(sh, p(0.66, 0.6), line);
+        canvas.drawLine(sh, p(0.36, 0.58), line);
+        break;
+      default: // out: finger raised
+        canvas.drawLine(sh, p(0.68, 0.04), line);
+        canvas.drawLine(sh, p(0.36, 0.58), line);
+        canvas.drawCircle(p(0.68, 0.04), s * 0.05, fill);
+    }
+    // legs
+    canvas.drawLine(p(0.5, 0.62), p(0.36, 0.95), line);
+    if (kind == 'lb') {
+      canvas.drawLine(p(0.5, 0.62), p(0.7, 0.66), line);
+      canvas.drawLine(p(0.7, 0.66), p(0.64, 0.92), line);
+    } else {
+      canvas.drawLine(p(0.5, 0.62), p(0.64, 0.95), line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _UmpirePainter o) => o.kind != kind || o.color != color;
 }

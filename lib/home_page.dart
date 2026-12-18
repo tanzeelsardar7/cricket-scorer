@@ -12,7 +12,6 @@ class _Item {
 }
 
 const _items = [
-  _Item('Start Match', Icons.sports_cricket),
   _Item('Resume Match', Icons.play_circle_outline),
   _Item('Tournaments', Icons.emoji_events_outlined),
   _Item('Add Team', Icons.group_add_outlined),
@@ -64,6 +63,14 @@ class HomePage extends StatelessWidget {
                 ]),
               ),
               const Divider(),
+              ListTile(
+                leading: const Icon(Icons.sports_cricket),
+                title: const Text('Start New Match'),
+                onTap: () {
+                  Navigator.pop(context);
+                  go(context, const StartMatchPage());
+                },
+              ),
               for (final m in _items)
                 ListTile(
                   leading: Icon(m.icon),
@@ -87,52 +94,70 @@ class HomePage extends StatelessWidget {
         ),
       ),
       body: LayoutBuilder(builder: (context, box) {
-        final cols = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 600 ? 3 : 2);
+        final cols = box.maxWidth >= 900 ? 5 : (box.maxWidth >= 600 ? 4 : 3);
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1000),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                SizedBox(
+                  height: 58,
+                  child: FilledButton.icon(
+                    onPressed: () => go(context, const StartMatchPage()),
+                    icon: const Icon(Icons.sports_cricket, size: 26),
+                    label: const Text('Start New Match',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 GridView.count(
                   crossAxisCount: cols,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 1.15,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 1.0,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   children: [
                     for (final m in _items) _Tile(m, () => go(context, _pageFor(m.label))),
                   ],
                 ),
-                const SizedBox(height: 26),
-                Text('In Progress Matches',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
                 ListenableBuilder(
                   listenable: Store.i,
                   builder: (context, _) {
-                    final live = Store.i.matches.where((m) => !m.finished).toList().reversed.toList();
-                    if (live.isEmpty) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(vertical: 30),
-                        decoration: BoxDecoration(
-                          color: cs.surfaceContainerHighest.withOpacity(0.5),
-                          borderRadius: BorderRadius.circular(16),
+                    final all = Store.i.matches.reversed.toList();
+                    final live = all.where((m) => !m.finished).toList();
+                    final done = all.where((m) => m.finished).toList();
+                    Widget title(String t) => Padding(
+                          padding: const EdgeInsets.only(top: 22, bottom: 10),
+                          child: Text(t,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                        );
+                    Widget empty(String t) => Container(
+                          padding: const EdgeInsets.symmetric(vertical: 26),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHighest.withOpacity(0.5),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Center(child: Text(t, style: TextStyle(color: cs.outline))),
+                        );
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      title('In Progress Matches'),
+                      if (live.isEmpty) empty('No matches in progress'),
+                      for (final m in live) MatchCard(m: m, onTap: () => openMatch(context, m)),
+                      title('Completed Matches'),
+                      if (done.isEmpty) empty('No completed matches yet'),
+                      for (final m in done.take(10))
+                        MatchCard(m: m, onTap: () => go(context, ScorecardPage(m))),
+                      if (done.length > 10)
+                        Center(
+                          child: TextButton(
+                              onPressed: () => go(context, const HistoryPage()),
+                              child: const Text('View all matches')),
                         ),
-                        child: Column(children: [
-                          Icon(Icons.sports_cricket_outlined, size: 34, color: cs.outline),
-                          const SizedBox(height: 8),
-                          Text('No matches in progress', style: TextStyle(color: cs.outline)),
-                        ]),
-                      );
-                    }
-                    return Column(children: [
-                      for (final m in live.take(5))
-                        MatchCard(m: m, onTap: () => openMatch(context, m)),
                     ]);
                   },
                 ),
@@ -163,13 +188,15 @@ class _Tile extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 46,
-              height: 46,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(color: cs.primary.withOpacity(0.14), shape: BoxShape.circle),
               child: Icon(item.icon, color: cs.primary, size: 24),
             ),
-            const SizedBox(height: 12),
-            Text(item.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            const SizedBox(height: 10),
+            Text(item.label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
           ],
         ),
       ),

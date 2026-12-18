@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'home_page.dart';
+import 'splash_page.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -27,7 +27,7 @@ class CricketApp extends StatelessWidget {
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
         themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-        home: const HomePage(),
+        home: const SplashPage(),
       ),
     );
   }

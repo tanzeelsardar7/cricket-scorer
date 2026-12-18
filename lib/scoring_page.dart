@@ -50,9 +50,11 @@ class _ScoringPageState extends State<ScoringPage> {
       snack(context, 'Nothing to undo');
       return;
     }
-    final ok = await confirm(context, 'Undo last ball?', 'The last scored ball will be removed.',
-        ok: 'Undo');
-    if (!ok || !mounted) return;
+    if (Store.i.confirmUndo) {
+      final ok = await confirm(context, 'Undo last ball?', 'The last scored ball will be removed.',
+          ok: 'Undo');
+      if (!ok || !mounted) return;
+    }
     inn.undoLast();
     Store.i.saveMatches();
     setState(() {});
@@ -60,6 +62,7 @@ class _ScoringPageState extends State<ScoringPage> {
 
   void _apply(String Function() f) {
     final say = f();
+    haptic(strong: say.startsWith('Wicket') || say.startsWith('Four') || say.startsWith('Six'));
     Store.i.saveMatches();
     setState(() {});
     if (say.startsWith('Six')) {
@@ -88,6 +91,7 @@ class _ScoringPageState extends State<ScoringPage> {
         context: context, builder: (_) => _BatsmanDialog(avail));
     if (res == null || !mounted) return;
     inn.addBatter(res[0] as String, res[1] as bool);
+    Store.i.rememberPlayer(inn.batting, res[0] as String);
     Store.i.saveMatches();
     setState(() {});
   }
@@ -96,6 +100,7 @@ class _ScoringPageState extends State<ScoringPage> {
     final res = await showDialog<Object>(context: context, builder: (_) => _BowlerDialog(inn));
     if (res == null || !mounted) return;
     inn.setBowler(res);
+    if (res is String) Store.i.rememberPlayer(inn.bowling, res);
     Store.i.saveMatches();
     setState(() {});
   }
@@ -162,9 +167,15 @@ class _ScoringPageState extends State<ScoringPage> {
 
   Future<void> _custom() async {
     if (locked) return;
-    final v = await showDialog<int>(context: context, builder: (_) => const _NumberDialog());
-    if (v == null) return;
-    _apply(() => inn.ball(kind: 'run', r: v, maxBalls: m.overs * 6));
+    final res = await showDialog<Map<String, dynamic>>(
+        context: context, builder: (_) => const _CustomDialog());
+    if (res == null) return;
+    final v = res['v'] as int;
+    if (res['pen'] == true) {
+      _apply(() => inn.ball(kind: 'pen', r: v, maxBalls: m.overs * 6));
+    } else {
+      _apply(() => inn.ball(kind: 'run', r: v, maxBalls: m.overs * 6));
+    }
   }
 
   Future<void> _extra(String k) async {
@@ -174,14 +185,12 @@ class _ScoringPageState extends State<ScoringPage> {
       'nb': [0, 1, 2, 3, 4, 6],
       'bye': [1, 2, 3, 4],
       'lb': [1, 2, 3, 4],
-      'pen': [1, 2, 3, 4, 5],
     };
     const titles = {
       'wd': 'Wide + extra runs',
       'nb': 'No ball + runs off the bat',
       'bye': 'Byes',
       'lb': 'Leg byes',
-      'pen': 'Penalty runs',
     };
     final r = await showDialog<int>(
       context: context,
@@ -208,6 +217,7 @@ class _ScoringPageState extends State<ScoringPage> {
     final res = await showDialog<Map<String, dynamic>>(
         context: context, builder: (_) => _WicketDialog(inn));
     if (res == null) return;
+    if ((res['f'] as String).isNotEmpty) Store.i.rememberPlayer(inn.bowling, res['f'] as String);
     _apply(() => inn.ball(
           kind: 'wkt',
           delivery: res['del'],
@@ -490,35 +500,67 @@ class _ScoringPageState extends State<ScoringPage> {
   }
 
   Widget _pad() {
-    return GridView.count(
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        _B('0', 'Dot', const Color(0xFF607D8B), () => _run(0)),
-        _B('1', 'Single', const Color(0xFF1E88E5), () => _run(1)),
-        _B('2', 'Double', const Color(0xFF1E88E5), () => _run(2)),
-        _B('3', 'Three', const Color(0xFF1E88E5), () => _run(3)),
-        _B('4', 'Four', const Color(0xFF2E9E4F), () => _run(4)),
-        _B('6', 'Six', const Color(0xFF8E24AA), () => _run(6)),
-        _B('...', 'Custom', const Color(0xFFF57C00), _custom),
-        _B('OUT', 'Wicket', const Color(0xFFE53935), _wicket),
-      ],
-    );
+    const gap = 8.0;
+    const h = 64.0;
+    Widget sized(Widget w) => SizedBox(height: h, child: w);
+    final row1 = Row(children: [
+      Expanded(child: sized(_B('0', 'Dot', const Color(0xFF607D8B), () => _run(0)))),
+      const SizedBox(width: gap),
+      Expanded(child: sized(_B('1', 'Single', const Color(0xFF1E88E5), () => _run(1)))),
+      const SizedBox(width: gap),
+      Expanded(child: sized(_B('2', 'Double', const Color(0xFF1E88E5), () => _run(2)))),
+      const SizedBox(width: gap),
+      Expanded(child: sized(_B('3', 'Three', const Color(0xFF1E88E5), () => _run(3)))),
+    ]);
+    final row2 = Row(children: [
+      Expanded(flex: 5, child: sized(_B('4', 'Four', const Color(0xFF2E9E4F), () => _run(4)))),
+      const SizedBox(width: gap),
+      Expanded(flex: 6, child: sized(_B('6', 'Six', const Color(0xFF8E24AA), () => _run(6)))),
+      const SizedBox(width: gap),
+      Expanded(flex: 3, child: sized(_B('...', 'Custom', const Color(0xFFF57C00), _custom))),
+    ]);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+        flex: 4,
+        child: Column(children: [row1, const SizedBox(height: gap), row2]),
+      ),
+      const SizedBox(width: gap),
+      Expanded(
+        flex: 1,
+        child: SizedBox(
+          height: h * 2 + gap,
+          child: Material(
+            color: const Color(0xFFE53935),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _wicket,
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  UmpireSignal('out', size: 34),
+                  SizedBox(height: 6),
+                  Text('OUT',
+                      style: TextStyle(
+                          color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  Text('Wicket', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 
   Widget _extrasRow() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _E('WD', 'Wide', () => _extra('wd')),
-        _E('NB', 'No ball', () => _extra('nb')),
-        _E('LB', 'Leg bye', () => _extra('lb')),
-        _E('B', 'Bye', () => _extra('bye')),
-        _E('PEN', 'Penalty', () => _extra('pen')),
+        _E(const UmpireSignal('wd'), 'Wide', () => _extra('wd')),
+        _E(const UmpireSignal('nb'), 'No ball', () => _extra('nb')),
+        _E(const UmpireSignal('lb'), 'Leg bye', () => _extra('lb')),
+        _E(const UmpireSignal('bye'), 'Bye', () => _extra('bye')),
       ],
     );
   }
@@ -550,12 +592,13 @@ class _B extends StatelessWidget {
 }
 
 class _E extends StatelessWidget {
-  final String t, sub;
+  final Widget icon;
+  final String sub;
   final VoidCallback onTap;
-  const _E(this.t, this.sub, this.onTap);
+  const _E(this.icon, this.sub, this.onTap);
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Column(children: [
           Material(
             color: const Color(0xFFF57C00),
@@ -563,14 +606,7 @@ class _E extends StatelessWidget {
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onTap,
-              child: SizedBox(
-                width: 50,
-                height: 50,
-                child: Center(
-                    child: Text(t,
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14))),
-              ),
+              child: SizedBox(width: 56, height: 56, child: Center(child: icon)),
             ),
           ),
           const SizedBox(height: 3),
@@ -579,13 +615,13 @@ class _E extends StatelessWidget {
       );
 }
 
-class _NumberDialog extends StatefulWidget {
-  const _NumberDialog();
+class _CustomDialog extends StatefulWidget {
+  const _CustomDialog();
   @override
-  State<_NumberDialog> createState() => _NumberDialogState();
+  State<_CustomDialog> createState() => _CustomDialogState();
 }
 
-class _NumberDialogState extends State<_NumberDialog> {
+class _CustomDialogState extends State<_CustomDialog> {
   final c = TextEditingController();
   @override
   void dispose() {
@@ -593,24 +629,37 @@ class _NumberDialogState extends State<_NumberDialog> {
     super.dispose();
   }
 
+  void _submit(bool pen) {
+    final v = int.tryParse(c.text.trim());
+    if (v == null || v < (pen ? 1 : 0) || v > 99) return;
+    Navigator.pop(context, {'v': v, 'pen': pen});
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Custom runs'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-              labelText: 'Runs off the bat', border: OutlineInputBorder()),
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: c,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Runs', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+                onPressed: () => _submit(false), child: const Text('Add runs off the bat')),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+                onPressed: () => _submit(true), child: const Text('Add as penalty runs')),
+          ),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () {
-                final v = int.tryParse(c.text.trim());
-                if (v != null && v >= 0 && v <= 99) Navigator.pop(context, v);
-              },
-              child: const Text('Add')),
         ],
       );
 }
@@ -667,11 +716,11 @@ class _BatsmanDialogState extends State<_BatsmanDialog> {
               ),
               const SizedBox(height: 12),
               Wrap(spacing: 8, children: [
-                ChoiceChip(
+                ChoiceChip(showCheckmark: false, 
                     label: const Text('As striker'),
                     selected: asStriker,
                     onSelected: (_) => setState(() => asStriker = true)),
-                ChoiceChip(
+                ChoiceChip(showCheckmark: false, 
                     label: const Text('As non-striker'),
                     selected: !asStriker,
                     onSelected: (_) => setState(() => asStriker = false)),
@@ -793,7 +842,7 @@ class _WicketDialogState extends State<_WicketDialog> {
             const Text('Delivery', style: TextStyle(fontWeight: FontWeight.w700)),
             Wrap(spacing: 8, children: [
               for (final e in {'normal': 'Normal', 'wd': 'Wide', 'nb': 'No ball'}.entries)
-                ChoiceChip(
+                ChoiceChip(showCheckmark: false, 
                   label: Text(e.value),
                   selected: del == e.key,
                   onSelected: (_) => setState(() {
@@ -817,16 +866,16 @@ class _WicketDialogState extends State<_WicketDialog> {
               const SizedBox(height: 8),
               const Text('Dismissed batsman', style: TextStyle(fontWeight: FontWeight.w700)),
               Wrap(spacing: 8, children: [
-                ChoiceChip(
+                ChoiceChip(showCheckmark: false, 
                     label: Text(bn), selected: !non, onSelected: (_) => setState(() => non = false)),
-                ChoiceChip(
+                ChoiceChip(showCheckmark: false, 
                     label: Text(nn), selected: non, onSelected: (_) => setState(() => non = true)),
               ]),
               const SizedBox(height: 8),
               const Text('Runs completed', style: TextStyle(fontWeight: FontWeight.w700)),
               Wrap(spacing: 8, children: [
                 for (final r in [0, 1, 2, 3])
-                  ChoiceChip(
+                  ChoiceChip(showCheckmark: false, 
                       label: Text('$r'), selected: runs == r, onSelected: (_) => setState(() => runs = r)),
               ]),
             ],

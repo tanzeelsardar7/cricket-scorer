@@ -28,7 +28,7 @@ class TeamsPage extends StatelessWidget {
                         onTap: () => go(context, TeamEditPage(team: t)),
                         leading: const CircleAvatar(child: Icon(Icons.shield_outlined)),
                         title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('Captain: ${t.captain}  |  ${t.players.length} players'),
+                        subtitle: Text('Captain: ${t.captain.isEmpty ? '-' : t.captain}  |  ${t.players.length} players'),
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline),
                           onPressed: () async {
@@ -297,7 +297,7 @@ class _TournamentCreatePageState extends State<TournamentCreatePage> {
           else
             Wrap(spacing: 8, children: [
               for (final t in teams)
-                FilterChip(
+                FilterChip(showCheckmark: false, 
                   label: Text(t.name),
                   selected: sel.contains(t.name),
                   onSelected: (v) => setState(() => v ? sel.add(t.name) : sel.remove(t.name)),

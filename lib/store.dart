@@ -21,7 +21,10 @@ class Store extends ChangeNotifier {
 
   late SharedPreferences _p;
   final ValueNotifier<bool> darkN = ValueNotifier(false);
-  bool voice = true;
+  bool voice = true, sound = true, haptic = true, confirmUndo = true;
+  double rate = 0.5;
+  int defOvers = 0;
+  String defGround = '';
   List<Team> teams = [];
   List<MatchData> matches = [];
   List<Tournament> tournaments = [];
@@ -40,6 +43,12 @@ class Store extends ChangeNotifier {
     _p = await SharedPreferences.getInstance();
     darkN.value = _p.getBool('dark') ?? false;
     voice = _p.getBool('voice') ?? true;
+    sound = _p.getBool('sound') ?? true;
+    haptic = _p.getBool('haptic') ?? true;
+    confirmUndo = _p.getBool('confirmUndo') ?? true;
+    rate = _p.getDouble('rate') ?? 0.5;
+    defOvers = _p.getInt('defOvers') ?? 0;
+    defGround = _p.getString('defGround') ?? '';
     teams = _list('teams').map((e) => Team.fromJson(Map<String, dynamic>.from(e))).toList();
     try {
       matches = _list('matches').map((e) => MatchData.fromJson(Map<String, dynamic>.from(e))).toList();
@@ -63,6 +72,83 @@ class Store extends ChangeNotifier {
     voice = v;
     _p.setBool('voice', v);
     notifyListeners();
+  }
+
+  void setBool(String key, bool v) {
+    switch (key) {
+      case 'sound':
+        sound = v;
+        break;
+      case 'haptic':
+        haptic = v;
+        break;
+      case 'confirmUndo':
+        confirmUndo = v;
+        break;
+    }
+    _p.setBool(key, v);
+    notifyListeners();
+  }
+
+  void setRate(double v) {
+    rate = v;
+    _p.setDouble('rate', v);
+    notifyListeners();
+  }
+
+  void setDefaults(int overs, String ground) {
+    defOvers = overs;
+    defGround = ground;
+    _p.setInt('defOvers', overs);
+    _p.setString('defGround', ground);
+    notifyListeners();
+  }
+
+  /// Saves a team name (if new) so it appears in the dropdowns.
+  void rememberTeam(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return;
+    if (teams.any((t) => t.name.toLowerCase() == n.toLowerCase())) return;
+    teams.add(Team(n, '', []));
+    saveTeams();
+  }
+
+  /// Saves a player name under a team (creating the team if needed).
+  void rememberPlayer(String team, String player) {
+    final p = player.trim();
+    if (p.isEmpty || team.trim().isEmpty) return;
+    rememberTeam(team);
+    final t = teams.firstWhere((t) => t.name.toLowerCase() == team.trim().toLowerCase());
+    if (t.players.any((x) => x.toLowerCase() == p.toLowerCase())) return;
+    t.players.add(p);
+    saveTeams();
+  }
+
+  String exportJson() => jsonEncode({
+        'teams': teams.map((e) => e.toJson()).toList(),
+        'matches': matches.map((e) => e.toJson()).toList(),
+        'tournaments': tournaments.map((e) => e.toJson()).toList(),
+      });
+
+  bool importJson(String text) {
+    try {
+      final j = Map<String, dynamic>.from(jsonDecode(text));
+      final t = (j['teams'] as List).map((e) => Team.fromJson(Map<String, dynamic>.from(e))).toList();
+      final m =
+          (j['matches'] as List).map((e) => MatchData.fromJson(Map<String, dynamic>.from(e))).toList();
+      final tr = (j['tournaments'] as List)
+          .map((e) => Tournament.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      teams = t;
+      matches = m;
+      tournaments = tr;
+      saveTeams();
+      saveMatches();
+      saveTournaments();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void saveTeams() {

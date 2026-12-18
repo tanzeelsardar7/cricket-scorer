@@ -44,9 +44,10 @@ class StartMatchPage extends StatefulWidget {
 class _StartMatchPageState extends State<StartMatchPage> {
   late String ta = widget.teamA ?? '';
   late String tb = widget.teamB ?? '';
-  late final TextEditingController ground = TextEditingController();
+  late final TextEditingController ground = TextEditingController(text: Store.i.defGround);
   late final TextEditingController overs =
-      TextEditingController(text: widget.overs?.toString() ?? '');
+      TextEditingController(
+          text: widget.overs?.toString() ?? (Store.i.defOvers > 0 ? '${Store.i.defOvers}' : ''));
   String? toss, elected;
 
   @override
@@ -95,6 +96,8 @@ class _StartMatchPageState extends State<StartMatchPage> {
       tournamentId: widget.tournament?.id,
     );
     m.innings.add(Innings(m.batFirst, m.bowlFirst));
+    Store.i.rememberTeam(a);
+    Store.i.rememberTeam(b);
     Store.i.matches.add(m);
     Store.i.saveMatches();
     if (widget.tournament != null && widget.fixtureIndex != null) {
@@ -164,7 +167,7 @@ class _StartMatchPageState extends State<StartMatchPage> {
             const SizedBox(height: 8),
             Wrap(spacing: 10, children: [
               for (final t in [a, b])
-                ChoiceChip(
+                ChoiceChip(showCheckmark: false, 
                   label: Text(t),
                   selected: toss == t,
                   onSelected: (_) => setState(() => toss = t),
@@ -176,7 +179,7 @@ class _StartMatchPageState extends State<StartMatchPage> {
           const SizedBox(height: 8),
           Wrap(spacing: 10, children: [
             for (final e in ['Bat', 'Bowl'])
-              ChoiceChip(
+              ChoiceChip(showCheckmark: false, 
                 label: Text(e),
                 selected: elected == e,
                 onSelected: (_) => setState(() => elected = e),
@@ -220,6 +223,9 @@ class _OpeningPageState extends State<OpeningPage> {
     i.nonStriker = 1;
     i.bowlers = [Bowler(c)];
     i.curBowler = 0;
+    Store.i.rememberPlayer(i.batting, a);
+    Store.i.rememberPlayer(i.batting, b);
+    Store.i.rememberPlayer(i.bowling, c);
     Store.i.saveMatches();
     Navigator.pushReplacement(
         context, MaterialPageRoute(builder: (_) => ScoringPage(widget.m)));
