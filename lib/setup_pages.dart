@@ -44,7 +44,7 @@ class StartMatchPage extends StatefulWidget {
 class _StartMatchPageState extends State<StartMatchPage> {
   late String ta = widget.teamA ?? '';
   late String tb = widget.teamB ?? '';
-  late final TextEditingController ground = TextEditingController(text: Store.i.defGround);
+  late String gr = Store.i.defGround;
   late final TextEditingController overs =
       TextEditingController(
           text: widget.overs?.toString() ?? (Store.i.defOvers > 0 ? '${Store.i.defOvers}' : ''));
@@ -52,13 +52,12 @@ class _StartMatchPageState extends State<StartMatchPage> {
 
   @override
   void dispose() {
-    ground.dispose();
     overs.dispose();
     super.dispose();
   }
 
   void _start() {
-    final a = ta.trim(), b = tb.trim(), g = ground.text.trim();
+    final a = ta.trim(), b = tb.trim(), g = gr.trim();
     final o = int.tryParse(overs.text.trim());
     if (a.isEmpty || b.isEmpty) {
       snack(context, 'Enter both team names');
@@ -98,6 +97,7 @@ class _StartMatchPageState extends State<StartMatchPage> {
     m.innings.add(Innings(m.batFirst, m.bowlFirst));
     Store.i.rememberTeam(a);
     Store.i.rememberTeam(b);
+    Store.i.rememberGround(g);
     Store.i.matches.add(m);
     Store.i.saveMatches();
     if (widget.tournament != null && widget.fixtureIndex != null) {
@@ -119,7 +119,7 @@ class _StartMatchPageState extends State<StartMatchPage> {
         children: [
           NameField(
             label: 'Team A',
-            options: names,
+            options: names.where((n) => n.toLowerCase() != tb.trim().toLowerCase()).toList(),
             initial: ta,
             icon: Icons.shield_outlined,
             onChanged: (v) => setState(() => ta = v),
@@ -127,20 +127,18 @@ class _StartMatchPageState extends State<StartMatchPage> {
           const SizedBox(height: 14),
           NameField(
             label: 'Team B',
-            options: names,
+            options: names.where((n) => n.toLowerCase() != ta.trim().toLowerCase()).toList(),
             initial: tb,
             icon: Icons.shield_outlined,
             onChanged: (v) => setState(() => tb = v),
           ),
           const SizedBox(height: 14),
-          TextField(
-            controller: ground,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Ground',
-              prefixIcon: Icon(Icons.stadium_outlined),
-              border: OutlineInputBorder(),
-            ),
+          NameField(
+            label: 'Ground',
+            options: Store.i.grounds,
+            initial: gr,
+            icon: Icons.stadium_outlined,
+            onChanged: (v) => gr = v,
           ),
           const SizedBox(height: 14),
           Row(children: [
@@ -207,6 +205,11 @@ class OpeningPage extends StatefulWidget {
 class _OpeningPageState extends State<OpeningPage> {
   String s = '', ns = '', bw = '';
 
+  List<String> _opts(String team, String exclude) => Store.i
+      .playersOf(team)
+      .where((p) => p.toLowerCase() != exclude.trim().toLowerCase())
+      .toList();
+
   void _go() {
     final a = s.trim(), b = ns.trim(), c = bw.trim();
     if (a.isEmpty || b.isEmpty || c.isEmpty) {
@@ -262,20 +265,20 @@ class _OpeningPageState extends State<OpeningPage> {
           const SizedBox(height: 18),
           NameField(
               label: 'Striker',
-              options: Store.i.playersOf(i.batting),
-              onChanged: (v) => s = v,
+              options: _opts(i.batting, ns),
+              onChanged: (v) => setState(() => s = v),
               icon: Icons.sports_cricket),
           const SizedBox(height: 14),
           NameField(
               label: 'Non-striker',
-              options: Store.i.playersOf(i.batting),
-              onChanged: (v) => ns = v,
+              options: _opts(i.batting, s),
+              onChanged: (v) => setState(() => ns = v),
               icon: Icons.sports_cricket),
           const SizedBox(height: 14),
           NameField(
               label: 'Opening bowler',
               options: Store.i.playersOf(i.bowling),
-              onChanged: (v) => bw = v,
+              onChanged: (v) => setState(() => bw = v),
               icon: Icons.sports_baseball_outlined),
           const SizedBox(height: 26),
           FilledButton.icon(
