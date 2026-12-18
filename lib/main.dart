@@ -21,14 +21,18 @@ class CricketApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: Store.i.darkN,
-      builder: (_, dark, __) => MaterialApp(
+    return ListenableBuilder(
+      listenable: Listenable.merge([Store.i.modeN, Store.i.scaleN]),
+      builder: (_, __) => MaterialApp(
         title: 'Cricket Scorer',
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
-        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+        themeMode: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark][Store.i.modeN.value],
+        builder: (ctx, child) => MediaQuery(
+          data: MediaQuery.of(ctx).copyWith(textScaler: TextScaler.linear(Store.i.scaleN.value)),
+          child: child!,
+        ),
         home: const SplashPage(),
       ),
     );

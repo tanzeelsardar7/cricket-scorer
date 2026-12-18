@@ -52,8 +52,13 @@ class Innings {
   bool needsBowler = false, needsBatsman = false, done = false;
   List<String> fow = [];
   List<String> undo = [];
+  int maxOvers, limit;
+  int partRuns = 0, partBalls = 0;
+  bool overLogged = false;
+  List<String> partnerships = [];
+  List<String> overLog = [];
 
-  Innings(this.batting, this.bowling);
+  Innings(this.batting, this.bowling, {this.maxOvers = 0, this.limit = 0});
 
   String get overs => oversText(balls);
   double get crr => balls == 0 ? 0 : runs * 6 / balls;
@@ -66,6 +71,8 @@ class Innings {
         'bowlers': bowlers.map((e) => e.toJson()).toList(),
         'st': striker, 'ns': nonStriker, 'cb': curBowler, 'lbw': lastBowler,
         'over': thisOver, 'or': overRuns, 'oc': overConceded,
+        'mo': maxOvers, 'lim': limit, 'pr': partRuns, 'pb': partBalls, 'ol': overLogged,
+        'parts': partnerships, 'olog': overLog,
         'nbw': needsBowler, 'nbt': needsBatsman, 'done': done, 'fow': fow,
         if (withUndo) 'undo': undo,
       };
@@ -98,6 +105,13 @@ class Innings {
     i.done = j['done'];
     i.fow = List<String>.from(j['fow']);
     i.undo = List<String>.from(j['undo'] ?? []);
+    i.maxOvers = j['mo'] ?? 0;
+    i.limit = j['lim'] ?? 0;
+    i.partRuns = j['pr'] ?? 0;
+    i.partBalls = j['pb'] ?? 0;
+    i.overLogged = j['ol'] ?? false;
+    i.partnerships = List<String>.from(j['parts'] ?? []);
+    i.overLog = List<String>.from(j['olog'] ?? []);
     return i;
   }
 
@@ -111,6 +125,8 @@ class Innings {
     thisOver = o.thisOver; overRuns = o.overRuns; overConceded = o.overConceded;
     needsBowler = o.needsBowler; needsBatsman = o.needsBatsman; done = o.done;
     fow = o.fow;
+    maxOvers = o.maxOvers; limit = o.limit; partRuns = o.partRuns; partBalls = o.partBalls;
+    overLogged = o.overLogged; partnerships = o.partnerships; overLog = o.overLog;
   }
 
   void _push() {
@@ -133,7 +149,13 @@ class Innings {
     nonStriker = t;
   }
 
+  void _logOver(int no) {
+    overLog.add('$no|${bowlers[curBowler].name.replaceAll('|', '/')}|$overRuns|${thisOver.join(',')}');
+    overLogged = true;
+  }
+
   void endInnings() {
+    if (!overLogged && thisOver.isNotEmpty && curBowler >= 0) _logOver(balls ~/ 6 + 1);
     done = true;
     needsBowler = false;
     needsBatsman = false;
@@ -196,6 +218,8 @@ class Innings {
     _push();
     final b = bowlers[curBowler];
     final bat = batters[striker];
+    final pa = bat.name.replaceAll('|', '/');
+    final pb = nonStriker >= 0 ? batters[nonStriker].name.replaceAll('|', '/') : '';
     final isW = kind == 'wkt';
     final di = isW ? (outNonStriker ? nonStriker : striker) : -1;
     final k = isW ? delivery : kind;
@@ -265,6 +289,8 @@ class Innings {
       balls++;
       b.balls++;
     }
+    partRuns += total;
+    if (legal) partBalls++;
     if (k != 'pen' && r.isOdd) swap();
 
     if (isW) {
@@ -279,6 +305,9 @@ class Innings {
         nonStriker = -1;
       }
       fow.add('$runs-$wickets ${out.name} (${oversText(balls)} ov)');
+      partnerships.add('$pa|$pb|$partRuns|$partBalls');
+      partRuns = 0;
+      partBalls = 0;
       label = k == 'wd' ? 'Wd W' : (k == 'nb' ? 'Nb W' : (r > 0 ? '${r}W' : 'W'));
       say = 'Wicket! ${out.name} is out';
       if (wickets >= 10) {
@@ -292,6 +321,7 @@ class Innings {
 
     if (legal && balls % 6 == 0) {
       if (overConceded == 0) b.maidens++;
+      _logOver(balls ~/ 6);
       swap();
       lastBowler = curBowler;
       needsBowler = true;
@@ -300,6 +330,7 @@ class Innings {
     if (target > 0 && runs >= target) done = true;
     if (balls >= maxBalls) done = true;
     if (done) {
+      if (!overLogged && thisOver.isNotEmpty) _logOver(balls ~/ 6 + 1);
       needsBowler = false;
       needsBatsman = false;
     }
@@ -320,23 +351,27 @@ class Innings {
     needsBatsman = false;
   }
 
+  int _bowlerIdx(Object x) {
+    if (x is int) return x;
+    final n = (x as String).trim();
+    final idx = bowlers.indexWhere((b) => b.name.toLowerCase() == n.toLowerCase());
+    if (idx >= 0) return idx;
+    bowlers.add(Bowler(n));
+    return bowlers.length - 1;
+  }
+
   void setBowler(Object x) {
-    int idx;
-    if (x is int) {
-      idx = x;
-    } else {
-      final n = (x as String).trim();
-      idx = bowlers.indexWhere((b) => b.name.toLowerCase() == n.toLowerCase());
-      if (idx < 0) {
-        bowlers.add(Bowler(n));
-        idx = bowlers.length - 1;
-      }
-    }
-    curBowler = idx;
+    curBowler = _bowlerIdx(x);
     needsBowler = false;
     thisOver = [];
     overRuns = 0;
     overConceded = 0;
+    overLogged = false;
+  }
+
+  /// Replaces the bowler in the middle of an over (the over details are kept).
+  void replaceBowler(Object x) {
+    curBowler = _bowlerIdx(x);
   }
 }
 
@@ -365,9 +400,9 @@ class MatchData {
   String get bowlFirst => batFirst == teamA ? teamB : teamA;
   Innings get inn => innings[cur];
 
-  void startSecond() {
+  void startSecond({required int target, required int overs, required int limit}) {
     final f = innings[0];
-    innings.add(Innings(f.bowling, f.batting)..target = f.runs + 1);
+    innings.add(Innings(f.bowling, f.batting, maxOvers: overs, limit: limit)..target = target);
     cur = 1;
   }
 
@@ -379,15 +414,16 @@ class MatchData {
       return;
     }
     final b = innings[1];
-    if (b.runs >= a.runs + 1) {
+    final t = b.target > 0 ? b.target : a.runs + 1;
+    if (b.runs >= t) {
       winner = b.batting;
       result = '$winner won by ${10 - b.wickets} wickets';
-    } else if (b.runs == a.runs) {
+    } else if (b.runs == t - 1) {
       winner = '';
       result = 'Match tied';
     } else {
       winner = a.batting;
-      result = '$winner won by ${a.runs - b.runs} runs';
+      result = '$winner won by ${t - 1 - b.runs} runs';
     }
     finished = true;
   }
@@ -410,6 +446,9 @@ class MatchData {
     m.winner = j['win'];
     m.innings =
         (j['inn'] as List).map((e) => Innings.fromJson(Map<String, dynamic>.from(e))).toList();
+    for (final i in m.innings) {
+      if (i.maxOvers == 0) i.maxOvers = m.overs;
+    }
     return m;
   }
 }

@@ -53,7 +53,7 @@ class Voice {
   static final AudioPlayer _ap = AudioPlayer();
   static bool _ready = false;
 
-  static Future<void> say(String t, {double pitch = 1.0, double? rate}) async {
+  static Future<void> say(String t, {double? pitch, double? rate}) async {
     if (!Store.i.voice) return;
     try {
       if (!_ready) {
@@ -61,7 +61,7 @@ class Voice {
         _ready = true;
       }
       await _tts.stop();
-      await _tts.setPitch(pitch);
+      await _tts.setPitch(pitch ?? Store.i.pitch);
       await _tts.setSpeechRate(rate ?? Store.i.rate);
       await _tts.speak(t);
     } catch (_) {}
@@ -84,7 +84,15 @@ void haptic({bool strong = false}) {
   }
 }
 
-/// Text field with a dropdown button on the left to pick a saved name.
+Color pillColor(String l) {
+  if (l.endsWith('W')) return const Color(0xFFE53935);
+  if (RegExp(r'^(Wd|Nb|B|Lb|P)').hasMatch(l)) return const Color(0xFFF57C00);
+  if (l == '4') return const Color(0xFF2E9E4F);
+  if (l == '6') return const Color(0xFF8E24AA);
+  return const Color(0xFF607D8B);
+}
+
+/// Text field with a dropdown arrow on the right; the list opens just below the box.
 class NameField extends StatefulWidget {
   final String label, initial;
   final List<String> options;
@@ -105,6 +113,7 @@ class NameField extends StatefulWidget {
 
 class _NameFieldState extends State<NameField> {
   late final TextEditingController c = TextEditingController(text: widget.initial);
+  final MenuController _mc = MenuController();
 
   @override
   void dispose() {
@@ -112,54 +121,58 @@ class _NameFieldState extends State<NameField> {
     super.dispose();
   }
 
-  Future<void> _pick() async {
-    FocusScope.of(context).unfocus();
-    final opts = widget.options;
-    final v = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: opts.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No saved names yet. Type a name and it will be saved for next time.'),
-              )
-            : ListView(
-                shrinkWrap: true,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                    child: Text(widget.label,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  ),
-                  for (final o in opts) ListTile(title: Text(o), onTap: () => Navigator.pop(ctx, o)),
-                ],
-              ),
-      ),
-    );
-    if (v != null) {
-      c.text = v;
-      widget.onChanged(v);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: c,
-      maxLength: 200,
-      textCapitalization: TextCapitalization.words,
-      onChanged: widget.onChanged,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        counterText: '',
-        border: const OutlineInputBorder(),
-        prefixIcon: IconButton(
-          tooltip: 'Select saved name',
-          icon: const Icon(Icons.arrow_drop_down_circle_outlined),
-          onPressed: _pick,
+    return LayoutBuilder(builder: (context, box) {
+      final opts = widget.options;
+      return MenuAnchor(
+        controller: _mc,
+        style: MenuStyle(
+          minimumSize: WidgetStatePropertyAll(Size(box.maxWidth, 0)),
+          maximumSize: WidgetStatePropertyAll(Size(box.maxWidth, 240)),
         ),
-      ),
-    );
+        menuChildren: opts.isEmpty
+            ? [
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Text('No saved names yet. Type a name and it will be saved.'),
+                )
+              ]
+            : [
+                for (final o in opts)
+                  MenuItemButton(
+                    onPressed: () {
+                      c.text = o;
+                      widget.onChanged(o);
+                    },
+                    child: Text(o),
+                  ),
+              ],
+        builder: (context, ctrl, _) => TextField(
+          controller: c,
+          maxLength: 200,
+          textCapitalization: TextCapitalization.words,
+          onChanged: widget.onChanged,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            counterText: '',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              tooltip: 'Saved names',
+              icon: Icon(ctrl.isOpen ? Icons.arrow_drop_up : Icons.arrow_drop_down),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                if (ctrl.isOpen) {
+                  ctrl.close();
+                } else {
+                  ctrl.open();
+                }
+              },
+            ),
+          ),
+        ),
+      );
+    });
   }
 }
 

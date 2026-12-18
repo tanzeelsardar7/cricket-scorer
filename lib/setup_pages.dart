@@ -13,9 +13,7 @@ void openMatch(BuildContext c, MatchData m) {
   } else {
     final i = m.inn;
     if (i.done && m.cur == 0) {
-      m.startSecond();
-      Store.i.saveMatches();
-      page = OpeningPage(m);
+      page = SecondInningsPage(m);
     } else if (i.done) {
       m.finish();
       Store.i.saveMatches();
@@ -49,9 +47,24 @@ class _StartMatchPageState extends State<StartMatchPage> {
       TextEditingController(
           text: widget.overs?.toString() ?? (Store.i.defOvers > 0 ? '${Store.i.defOvers}' : ''));
   String? toss, elected;
+  bool limitOn = Store.i.overLimit, limitEdited = false;
+  final TextEditingController limitC = TextEditingController();
+
+  void _sync() {
+    final o = int.tryParse(overs.text.trim());
+    if (o != null && o > 0 && !limitEdited) limitC.text = '${(o / 5).ceil()}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    overs.addListener(_sync);
+    _sync();
+  }
 
   @override
   void dispose() {
+    limitC.dispose();
     overs.dispose();
     super.dispose();
   }
@@ -83,6 +96,14 @@ class _StartMatchPageState extends State<StartMatchPage> {
       snack(context, 'Select bat or bowl');
       return;
     }
+    int lim = 0;
+    if (limitOn) {
+      lim = int.tryParse(limitC.text.trim()) ?? (o / 5).ceil();
+      if (lim < 1 || lim > o) {
+        snack(context, 'Bowler over limit must be between 1 and $o');
+        return;
+      }
+    }
     final m = MatchData(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       teamA: a,
@@ -94,7 +115,7 @@ class _StartMatchPageState extends State<StartMatchPage> {
       elected: elected!,
       tournamentId: widget.tournament?.id,
     );
-    m.innings.add(Innings(m.batFirst, m.bowlFirst));
+    m.innings.add(Innings(m.batFirst, m.bowlFirst, maxOvers: o, limit: lim));
     Store.i.rememberTeam(a);
     Store.i.rememberTeam(b);
     Store.i.rememberGround(g);
@@ -159,6 +180,25 @@ class _StartMatchPageState extends State<StartMatchPage> {
               label: Text(fmtDate(DateTime.now())),
             ),
           ]),
+          const SizedBox(height: 6),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Bowler over limit'),
+            subtitle: const Text('Default: total overs / 5 per bowler'),
+            value: limitOn,
+            onChanged: (v) => setState(() => limitOn = v),
+          ),
+          if (limitOn)
+            TextField(
+              controller: limitC,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => limitEdited = true,
+              decoration: const InputDecoration(
+                labelText: 'Max overs per bowler',
+                prefixIcon: Icon(Icons.sports_baseball_outlined),
+                border: OutlineInputBorder(),
+              ),
+            ),
           const SizedBox(height: 22),
           if (a.isNotEmpty && b.isNotEmpty) ...[
             const Text('Toss won by', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -285,6 +325,137 @@ class _OpeningPageState extends State<OpeningPage> {
             onPressed: _go,
             icon: const Icon(Icons.play_arrow),
             label: const Padding(padding: EdgeInsets.all(12), child: Text('Start Scoring')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Asks for the second innings details (target, overs, bowler limit).
+class SecondInningsPage extends StatefulWidget {
+  final MatchData m;
+  const SecondInningsPage(this.m, {super.key});
+  @override
+  State<SecondInningsPage> createState() => _SecondInningsPageState();
+}
+
+class _SecondInningsPageState extends State<SecondInningsPage> {
+  late final TextEditingController target =
+      TextEditingController(text: '${widget.m.innings[0].runs + 1}');
+  late final TextEditingController overs =
+      TextEditingController(text: '${widget.m.innings[0].maxOvers}');
+  final TextEditingController limitC = TextEditingController();
+  late bool limitOn = widget.m.innings[0].limit > 0;
+  bool limitEdited = false;
+
+  void _sync() {
+    final o = int.tryParse(overs.text.trim());
+    if (o != null && o > 0 && !limitEdited) limitC.text = '${(o / 5).ceil()}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    overs.addListener(_sync);
+    _sync();
+    final l = widget.m.innings[0].limit;
+    if (l > 0 && overs.text == '${widget.m.innings[0].maxOvers}') limitC.text = '$l';
+  }
+
+  @override
+  void dispose() {
+    target.dispose();
+    overs.dispose();
+    limitC.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    final t = int.tryParse(target.text.trim());
+    final o = int.tryParse(overs.text.trim());
+    if (t == null || t < 1) {
+      snack(context, 'Enter a valid target');
+      return;
+    }
+    if (o == null || o < 1 || o > 50) {
+      snack(context, 'Overs must be between 1 and 50');
+      return;
+    }
+    int lim = 0;
+    if (limitOn) {
+      lim = int.tryParse(limitC.text.trim()) ?? (o / 5).ceil();
+      if (lim < 1 || lim > o) {
+        snack(context, 'Bowler over limit must be between 1 and $o');
+        return;
+      }
+    }
+    widget.m.startSecond(target: t, overs: o, limit: lim);
+    Store.i.saveMatches();
+    Navigator.pushReplacement(
+        context, MaterialPageRoute(builder: (_) => OpeningPage(widget.m)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.m.innings[0];
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Second Innings'), actions: const [ThemeButton()]),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+                color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
+            child: Text(
+              '${f.batting} scored ${f.runs}/${f.wickets} in ${f.overs} overs.\n'
+              '${f.bowling} will bat now.',
+              style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: target,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+                labelText: 'Target (runs to win)',
+                prefixIcon: Icon(Icons.flag_outlined),
+                border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: overs,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+                labelText: 'Overs (1 - 50)',
+                prefixIcon: Icon(Icons.timer_outlined),
+                border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 6),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Bowler over limit'),
+            subtitle: const Text('Default: total overs / 5 per bowler'),
+            value: limitOn,
+            onChanged: (v) => setState(() => limitOn = v),
+          ),
+          if (limitOn)
+            TextField(
+              controller: limitC,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => limitEdited = true,
+              decoration: const InputDecoration(
+                  labelText: 'Max overs per bowler',
+                  prefixIcon: Icon(Icons.sports_baseball_outlined),
+                  border: OutlineInputBorder()),
+            ),
+          const SizedBox(height: 26),
+          FilledButton.icon(
+            onPressed: _next,
+            icon: const Icon(Icons.arrow_forward),
+            label: const Padding(padding: EdgeInsets.all(12), child: Text('Next')),
           ),
         ],
       ),

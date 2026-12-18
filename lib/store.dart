@@ -20,9 +20,12 @@ class Store extends ChangeNotifier {
   static final Store i = Store._();
 
   late SharedPreferences _p;
-  final ValueNotifier<bool> darkN = ValueNotifier(false);
+  final ValueNotifier<int> modeN = ValueNotifier(1); // 0 system, 1 light, 2 dark
+  final ValueNotifier<double> scaleN = ValueNotifier(1.0);
   bool voice = true, sound = true, haptic = true, confirmUndo = true;
-  double rate = 0.5;
+  bool keepAwake = true, overLimit = true;
+  int commentary = 0; // 0 every ball, 1 boundaries and wickets, 2 none
+  double rate = 0.5, pitch = 1.0;
   int defOvers = 0;
   String defGround = '';
   List<Team> teams = [];
@@ -30,7 +33,7 @@ class Store extends ChangeNotifier {
   List<Tournament> tournaments = [];
   List<String> grounds = [];
 
-  bool get dark => darkN.value;
+  bool get dark => modeN.value == 2;
 
   List<dynamic> _list(String key) {
     try {
@@ -42,7 +45,12 @@ class Store extends ChangeNotifier {
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
-    darkN.value = _p.getBool('dark') ?? false;
+    modeN.value = _p.getInt('themeMode') ?? ((_p.getBool('dark') ?? false) ? 2 : 1);
+    scaleN.value = _p.getDouble('textScale') ?? 1.0;
+    keepAwake = _p.getBool('keepAwake') ?? true;
+    overLimit = _p.getBool('overLimit') ?? true;
+    commentary = _p.getInt('commentary') ?? 0;
+    pitch = _p.getDouble('pitch') ?? 1.0;
     voice = _p.getBool('voice') ?? true;
     sound = _p.getBool('sound') ?? true;
     haptic = _p.getBool('haptic') ?? true;
@@ -65,9 +73,54 @@ class Store extends ChangeNotifier {
     }
   }
 
-  void setDark(bool v) {
-    darkN.value = v;
-    _p.setBool('dark', v);
+  void setMode(int v) {
+    modeN.value = v;
+    _p.setInt('themeMode', v);
+    notifyListeners();
+  }
+
+  void setDark(bool v) => setMode(v ? 2 : 1);
+
+  void setScale(double v) {
+    scaleN.value = v;
+    _p.setDouble('textScale', v);
+    notifyListeners();
+  }
+
+  void setCommentary(int v) {
+    commentary = v;
+    _p.setInt('commentary', v);
+    notifyListeners();
+  }
+
+  void setPitch(double v) {
+    pitch = v;
+    _p.setDouble('pitch', v);
+    notifyListeners();
+  }
+
+  Future<void> resetSettings() async {
+    voice = true;
+    sound = true;
+    haptic = true;
+    confirmUndo = true;
+    keepAwake = true;
+    overLimit = true;
+    commentary = 0;
+    rate = 0.5;
+    pitch = 1.0;
+    defOvers = 0;
+    defGround = '';
+    for (final k in ['voice', 'sound', 'haptic', 'confirmUndo', 'keepAwake', 'overLimit', 'commentary', 'rate', 'pitch', 'defOvers', 'defGround']) {
+      await _p.remove(k);
+    }
+    setScale(1.0);
+    setMode(1);
+  }
+
+  void clearHistory() {
+    matches.removeWhere((m) => m.finished);
+    saveMatches();
   }
 
   void setVoice(bool v) {
@@ -86,6 +139,12 @@ class Store extends ChangeNotifier {
         break;
       case 'confirmUndo':
         confirmUndo = v;
+        break;
+      case 'keepAwake':
+        keepAwake = v;
+        break;
+      case 'overLimit':
+        overLimit = v;
         break;
     }
     _p.setBool(key, v);

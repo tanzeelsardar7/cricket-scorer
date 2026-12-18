@@ -49,7 +49,7 @@ class MatchCard extends StatelessWidget {
     } else if (i.batters.isEmpty) {
       status = 'Waiting for opening players';
     } else if (i.target > 0) {
-      status = '${i.batting} need ${i.target - i.runs} from ${m.overs * 6 - i.balls} balls';
+      status = '${i.batting} need ${i.target - i.runs} from ${i.maxOvers * 6 - i.balls} balls';
     } else {
       status = 'Innings ${m.cur + 1} in progress';
     }
@@ -154,9 +154,16 @@ class HistoryPage extends StatelessWidget {
   }
 }
 
-class ScorecardPage extends StatelessWidget {
+class ScorecardPage extends StatefulWidget {
   final MatchData m;
   const ScorecardPage(this.m, {super.key});
+  @override
+  State<ScorecardPage> createState() => _ScorecardPageState();
+}
+
+class _ScorecardPageState extends State<ScorecardPage> {
+  MatchData get m => widget.m;
+  late int idx = widget.m.innings.length - 1;
 
   Widget _head(List<String> h) => Row(children: [
         Expanded(child: Text(h.first, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
@@ -219,37 +226,289 @@ class ScorecardPage extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scorecard'), actions: const [ThemeButton()]),
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-                color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
-            child: Column(children: [
-              Text('${m.teamA} vs ${m.teamB}',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-                  textAlign: TextAlign.center),
-              const SizedBox(height: 4),
-              Text('${m.ground}  |  ${m.date}  |  ${m.overs} overs', textAlign: TextAlign.center),
-              Text('${m.tossWinner} won the toss and chose to ${m.elected.toLowerCase()}',
-                  style: const TextStyle(fontSize: 12), textAlign: TextAlign.center),
-              if (m.finished) ...[
-                const SizedBox(height: 8),
-                Text(m.result,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                    textAlign: TextAlign.center),
-              ],
+  static const _bold = TextStyle(fontWeight: FontWeight.w700);
+
+  Widget _pill(String l) => Container(
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        decoration: BoxDecoration(color: pillColor(l), borderRadius: BorderRadius.circular(14)),
+        child: Text(l,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
+      );
+
+  List<Map<String, dynamic>> _overList(Innings i) {
+    final out = <Map<String, dynamic>>[];
+    for (final e in i.overLog) {
+      final p = e.split('|');
+      out.add({
+        'n': p[0],
+        'b': p.length > 1 ? p[1] : '',
+        'r': p.length > 2 ? (int.tryParse(p[2]) ?? 0) : 0,
+        'l': p.length > 3 && p[3].isNotEmpty ? p[3].split(',') : <String>[],
+        'live': false,
+      });
+    }
+    if (!i.overLogged && i.thisOver.isNotEmpty && i.curBowler >= 0) {
+      out.add({
+        'n': '${i.balls ~/ 6 + 1}',
+        'b': i.bowlers[i.curBowler].name,
+        'r': i.overRuns,
+        'l': List<String>.from(i.thisOver),
+        'live': true,
+      });
+    }
+    return out;
+  }
+
+  Widget _overs(Innings i) {
+    final l = _overList(i);
+    if (l.isEmpty) return const Center(child: Text('No overs bowled yet'));
+    var mx = 1;
+    for (final e in l) {
+      if ((e['r'] as int) > mx) mx = e['r'] as int;
+    }
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      for (final e in l)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text('Over ${e['n']}${e['live'] == true ? ' (in progress)' : ''}', style: _bold),
+                const SizedBox(width: 8),
+                Expanded(child: Text('${e['b']}', style: const TextStyle(fontSize: 12))),
+                Text('${e['r']} runs', style: _bold),
+              ]),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final x in (e['l'] as List<String>)) _pill(x),
+              ]),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                  value: (e['r'] as int) / mx,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(4)),
             ]),
           ),
-          const SizedBox(height: 8),
-          for (final i in m.innings) _inn(context, i),
-        ],
+        ),
+    ]);
+  }
+
+  Widget _parts(Innings i) {
+    final rows = <List<String>>[];
+    for (var k = 0; k < i.partnerships.length; k++) {
+      final p = i.partnerships[k].split('|');
+      rows.add(['Wicket ${k + 1}', '${p[0]} & ${p[1]}', p[2], p[3]]);
+    }
+    if (i.striker >= 0 && i.nonStriker >= 0 && (i.partRuns > 0 || i.partBalls > 0)) {
+      rows.add([
+        'Unbeaten',
+        '${i.batters[i.striker].name} & ${i.batters[i.nonStriker].name}',
+        '${i.partRuns}',
+        '${i.partBalls}'
+      ]);
+    }
+    if (rows.isEmpty) return const Center(child: Text('No partnerships yet'));
+    var mx = 1;
+    for (final r in rows) {
+      final v = int.tryParse(r[2]) ?? 0;
+      if (v > mx) mx = v;
+    }
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      for (final r in rows)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(r[0], style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                Text('${r[2]} runs (${r[3]} balls)', style: _bold),
+              ]),
+              const SizedBox(height: 4),
+              Text(r[1], style: const TextStyle(fontSize: 15)),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                  value: (int.tryParse(r[2]) ?? 0) / mx,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(4)),
+            ]),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _extras(Innings i) {
+    Widget kv(String k, String v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [Expanded(child: Text(k)), Text(v, style: _bold)]),
+        );
+    var fours = 0, sixes = 0;
+    for (final b in i.batters) {
+      fours += b.fours;
+      sixes += b.sixes;
+    }
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Extras', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            kv('Wides', '${i.wides}'),
+            kv('No balls', '${i.noBalls}'),
+            kv('Byes', '${i.byes}'),
+            kv('Leg byes', '${i.legByes}'),
+            kv('Penalty', '${i.penalty}'),
+            const Divider(),
+            kv('Total extras', '${i.extras}'),
+          ]),
+        ),
+      ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Boundaries', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            kv('Fours', '$fours'),
+            kv('Sixes', '$sixes'),
+            kv('Runs from boundaries', '${fours * 4 + sixes * 6}'),
+            kv('Run rate', i.crr.toStringAsFixed(2)),
+          ]),
+        ),
+      ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Fall of wickets',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 6),
+            if (i.fow.isEmpty) const Text('No wickets'),
+            for (final f in i.fow)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(f)),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _summary() {
+    final cs = Theme.of(context).colorScheme;
+    Batter? tb;
+    String tbTeam = '';
+    Bowler? tw;
+    String twTeam = '';
+    for (final i in m.innings) {
+      for (final b in i.batters) {
+        if (tb == null || b.runs > tb.runs) {
+          tb = b;
+          tbTeam = i.batting;
+        }
+      }
+      for (final b in i.bowlers) {
+        if (tw == null || b.wickets > tw.wickets || (b.wickets == tw.wickets && b.runs < tw.runs)) {
+          tw = b;
+          twTeam = i.bowling;
+        }
+      }
+    }
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
+        child: Column(children: [
+          Text('${m.teamA} vs ${m.teamB}',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+              textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          Text('${m.ground}  |  ${m.date}  |  ${m.overs} overs', textAlign: TextAlign.center),
+          Text('${m.tossWinner} won the toss and chose to ${m.elected.toLowerCase()}',
+              style: const TextStyle(fontSize: 12), textAlign: TextAlign.center),
+          if (m.finished) ...[
+            const SizedBox(height: 8),
+            Text(m.result,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                textAlign: TextAlign.center),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 8),
+      for (final i in m.innings)
+        Card(
+          child: ListTile(
+            title: Text(i.batting, style: _bold),
+            subtitle: Text(
+                '${i.overs}/${i.maxOvers} ov  |  RR ${i.crr.toStringAsFixed(2)}  |  Extras ${i.extras}'
+                '${i.limit > 0 ? '  |  Bowler limit ${i.limit}' : ''}'),
+            trailing: Text('${i.runs}/${i.wickets}',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+          ),
+        ),
+      if (tb != null)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.sports_cricket),
+            title: Text('Top batsman: ${tb.name}', style: _bold),
+            subtitle: Text('$tbTeam  |  ${tb.runs} (${tb.balls})  4s ${tb.fours}  6s ${tb.sixes}'),
+          ),
+        ),
+      if (tw != null)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.sports_baseball_outlined),
+            title: Text('Top bowler: ${tw.name}', style: _bold),
+            subtitle: Text('$twTeam  |  ${tw.wickets}/${tw.runs} in ${tw.overs} ov'),
+          ),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = m.innings[idx];
+    return DefaultTabController(
+      length: 5,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Match Details'),
+          actions: const [ThemeButton()],
+          bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(text: 'Scorecard'),
+              Tab(text: 'Overs'),
+              Tab(text: 'Partnerships'),
+              Tab(text: 'Extras & FOW'),
+              Tab(text: 'Summary'),
+            ],
+          ),
+        ),
+        body: Column(children: [
+          if (m.innings.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: Wrap(spacing: 8, children: [
+                for (var k = 0; k < m.innings.length; k++)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text('${m.innings[k].batting} (innings ${k + 1})'),
+                    selected: idx == k,
+                    onSelected: (_) => setState(() => idx = k),
+                  ),
+              ]),
+            ),
+          Expanded(
+            child: TabBarView(children: [
+              ListView(padding: const EdgeInsets.all(12), children: [_inn(context, i)]),
+              _overs(i),
+              _parts(i),
+              _extras(i),
+              _summary(),
+            ]),
+          ),
+        ]),
       ),
     );
   }
@@ -370,8 +629,21 @@ class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   Widget _head(String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
         child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+      );
+
+  Widget _seg<T>(T value, Map<T, String> items, void Function(T) on) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [for (final e in items.entries) ButtonSegment<T>(value: e.key, label: Text(e.value))],
+            selected: {value},
+            onSelectionChanged: (v) => on(v.first),
+          ),
+        ),
       );
 
   Future<void> _defaults(BuildContext context) async {
@@ -416,17 +688,15 @@ class SettingsPage extends StatelessWidget {
       listenable: Store.i,
       builder: (context, _) {
         final st = Store.i;
-        final dark = Theme.of(context).brightness == Brightness.dark;
         return Scaffold(
           appBar: AppBar(title: const Text('Settings')),
           body: ListView(children: [
             _head('APPEARANCE'),
-            SwitchListTile(
-              secondary: const Icon(Icons.dark_mode_outlined),
-              title: const Text('Dark theme'),
-              value: dark,
-              onChanged: (v) => st.setDark(v),
-            ),
+            _seg<int>(st.modeN.value, const {0: 'System', 1: 'Light', 2: 'Dark'}, st.setMode),
+            const Padding(
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 2), child: Text('Text size')),
+            _seg<double>(st.scaleN.value, const {0.9: 'Small', 1.0: 'Normal', 1.15: 'Large', 1.3: 'Extra'},
+                st.setScale),
             _head('VOICE & SOUND'),
             SwitchListTile(
               secondary: const Icon(Icons.record_voice_over_outlined),
@@ -434,6 +704,10 @@ class SettingsPage extends StatelessWidget {
               value: st.voice,
               onChanged: (v) => st.setVoice(v),
             ),
+            const Padding(
+                padding: EdgeInsets.fromLTRB(16, 6, 16, 2), child: Text('Commentary level')),
+            _seg<int>(st.commentary, const {0: 'Every ball', 1: 'Key moments', 2: 'None'},
+                st.setCommentary),
             ListTile(
               leading: const Icon(Icons.speed),
               title: const Text('Voice speed'),
@@ -449,6 +723,18 @@ class SettingsPage extends StatelessWidget {
                   onPressed: st.voice ? () => Voice.say('Four! Beautiful shot!') : null,
                   child: const Text('Test')),
             ),
+            ListTile(
+              leading: const Icon(Icons.graphic_eq),
+              title: const Text('Voice pitch'),
+              subtitle: Slider(
+                value: st.pitch,
+                min: 0.7,
+                max: 1.4,
+                divisions: 7,
+                label: st.pitch.toStringAsFixed(1),
+                onChanged: st.voice ? (v) => st.setPitch(v) : null,
+              ),
+            ),
             SwitchListTile(
               secondary: const Icon(Icons.celebration_outlined),
               title: const Text('Applause sound at match end'),
@@ -463,10 +749,23 @@ class SettingsPage extends StatelessWidget {
             ),
             _head('SCORING'),
             SwitchListTile(
+              secondary: const Icon(Icons.screen_lock_portrait_outlined),
+              title: const Text('Keep screen on while scoring'),
+              value: st.keepAwake,
+              onChanged: (v) => st.setBool('keepAwake', v),
+            ),
+            SwitchListTile(
               secondary: const Icon(Icons.undo),
               title: const Text('Ask before undo'),
               value: st.confirmUndo,
               onChanged: (v) => st.setBool('confirmUndo', v),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.sports_baseball_outlined),
+              title: const Text('Bowler over limit on by default'),
+              subtitle: const Text('Total overs / 5 per bowler'),
+              value: st.overLimit,
+              onChanged: (v) => st.setBool('overLimit', v),
             ),
             ListTile(
               leading: const Icon(Icons.tune),
@@ -501,6 +800,17 @@ class SettingsPage extends StatelessWidget {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.history_toggle_off),
+              title: const Text('Delete completed matches'),
+              subtitle: const Text('Keeps teams, players and ongoing matches'),
+              onTap: () async {
+                if (await confirm(context, 'Delete completed matches?', 'This cannot be undone.',
+                    ok: 'Delete')) {
+                  st.clearHistory();
+                }
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
               title: const Text('Delete all data'),
               subtitle: const Text('Teams, matches and tournaments'),
@@ -509,6 +819,28 @@ class SettingsPage extends StatelessWidget {
                   await st.clearAll();
                 }
               },
+            ),
+            _head('ABOUT'),
+            ListTile(
+              leading: const Icon(Icons.settings_backup_restore),
+              title: const Text('Reset settings to default'),
+              onTap: () async {
+                if (await confirm(context, 'Reset settings?', 'Your matches and teams are not affected.',
+                    ok: 'Reset')) {
+                  await st.resetSettings();
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('About Cricket Scorer'),
+              subtitle: const Text('Version 1.0.0'),
+              onTap: () => showAboutDialog(
+                context: context,
+                applicationName: 'Cricket Scorer',
+                applicationVersion: '1.0.0',
+                children: const [Text('Offline cricket scoring with ball-by-ball voice, statistics and tournaments.')],
+              ),
             ),
             const SizedBox(height: 20),
           ]),
