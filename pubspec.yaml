@@ -26,18 +26,20 @@ flutter:
     - assets/logo.png
     - assets/splash_logo.png
     - assets/splash_icon_12.png
+    - assets/splash_logo_light.png
+    - assets/splash_icon_12_light.png
 
 flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/logo.png"
-  adaptive_icon_background: "#05400F"
+  adaptive_icon_background: "#01410F"
   adaptive_icon_foreground: "assets/icon_foreground.png"
 
 flutter_native_splash:
-  color: "#04290C"
-  color_dark: "#04290C"
-  image: assets/splash_logo.png
+  color: "#F4F8F4"
+  color_dark: "#01410F"
+  image: assets/splash_logo_light.png
   image_dark: assets/splash_logo.png
   android: true
   ios: false
@@ -45,7 +47,7 @@ flutter_native_splash:
   fullscreen: false
   android_gravity: center
   android_12:
-    color: "#04290C"
-    color_dark: "#04290C"
-    image: assets/splash_icon_12.png
+    color: "#F4F8F4"
+    color_dark: "#01410F"
+    image: assets/splash_icon_12_light.png
     image_dark: assets/splash_icon_12.png
