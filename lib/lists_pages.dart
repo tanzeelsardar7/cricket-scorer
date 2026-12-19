@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'models.dart';
 import 'setup_pages.dart';
+import 'share.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -75,6 +76,11 @@ class MatchCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(m.date, style: const TextStyle(fontSize: 12)),
+              IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Share',
+                  icon: const Icon(Icons.share_outlined, size: 20),
+                  onPressed: () => showShareSheet(context, m)),
               if (onDelete != null)
                 IconButton(
                     visualDensity: VisualDensity.compact,
@@ -247,29 +253,7 @@ class _ScorecardPageState extends State<ScorecardPage> {
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
       );
 
-  List<Map<String, dynamic>> _overList(Innings i) {
-    final out = <Map<String, dynamic>>[];
-    for (final e in i.overLog) {
-      final p = e.split('|');
-      out.add({
-        'n': p[0],
-        'b': p.length > 1 ? p[1] : '',
-        'r': p.length > 2 ? (int.tryParse(p[2]) ?? 0) : 0,
-        'l': p.length > 3 && p[3].isNotEmpty ? p[3].split(',') : <String>[],
-        'live': false,
-      });
-    }
-    if (!i.overLogged && i.thisOver.isNotEmpty && i.curBowler >= 0) {
-      out.add({
-        'n': '${i.balls ~/ 6 + 1}',
-        'b': i.bowlers[i.curBowler].name,
-        'r': i.overRuns,
-        'l': List<String>.from(i.thisOver),
-        'live': true,
-      });
-    }
-    return out;
-  }
+  List<Map<String, dynamic>> _overList(Innings i) => i.overDetails();
 
   Widget _overs(Innings i) {
     final l = _overList(i);
@@ -291,9 +275,13 @@ class _ScorecardPageState extends State<ScorecardPage> {
                 Text('${e['r']} runs', style: _bold),
               ]),
               const SizedBox(height: 8),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final x in (e['l'] as List<String>)) _pill(x),
-              ]),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final x in (e['l'] as List<String>))
+                    Padding(padding: const EdgeInsets.only(right: 6), child: _pill(x)),
+                ]),
+              ),
               const SizedBox(height: 8),
               LinearProgressIndicator(
                   value: (e['r'] as int) / mx,
@@ -305,45 +293,119 @@ class _ScorecardPageState extends State<ScorecardPage> {
     ]);
   }
 
+  static const _colA = Color(0xFF1E88E5);
+  static const _colB = Color(0xFFF57C00);
+
+  Widget _ballDot(String token) {
+    final owner = token[0];
+    final label = token.substring(1);
+    final c = owner == 'a' ? _colA : (owner == 'b' ? _colB : Colors.grey);
+    return Container(
+      margin: const EdgeInsets.only(right: 5),
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(15)),
+      child: Text(label,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
+    );
+  }
+
+  Widget _legend(Color c, String t) => Row(children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(t, style: const TextStyle(fontSize: 13))),
+      ]);
+
   Widget _parts(Innings i) {
+    // each row: label, nameA, nameB, runs, balls, ra, ba, rb, bb, ex, tokens
     final rows = <List<String>>[];
     for (var k = 0; k < i.partnerships.length; k++) {
       final p = i.partnerships[k].split('|');
-      rows.add(['Wicket ${k + 1}', '${p[0]} & ${p[1]}', p[2], p[3]]);
+      String g(int x, [String d = '']) => x < p.length ? p[x] : d;
+      rows.add(['Wicket ${k + 1}', g(0), g(1), g(2, '0'), g(3, '0'), g(4, '-1'), g(5, '0'),
+          g(6, '0'), g(7, '0'), g(8, '0'), g(9)]);
     }
-    if (i.striker >= 0 && i.nonStriker >= 0 && (i.partRuns > 0 || i.partBalls > 0)) {
-      rows.add([
-        'Unbeaten',
-        '${i.batters[i.striker].name} & ${i.batters[i.nonStriker].name}',
-        '${i.partRuns}',
-        '${i.partBalls}'
-      ]);
+    if (i.pA >= 0 && i.pB >= 0 && i.pA < i.batters.length && i.pB < i.batters.length &&
+        (i.partRuns > 0 || i.partBalls > 0)) {
+      rows.add(['Unbeaten', i.batters[i.pA].name, i.batters[i.pB].name, '${i.partRuns}',
+          '${i.partBalls}', '${i.pRa}', '${i.pBa}', '${i.pRb}', '${i.pBb}', '${i.pEx}',
+          i.pBalls.join(';')]);
     }
     if (rows.isEmpty) return const Center(child: Text('No partnerships yet'));
     var mx = 1;
     for (final r in rows) {
-      final v = int.tryParse(r[2]) ?? 0;
+      final v = int.tryParse(r[3]) ?? 0;
       if (v > mx) mx = v;
     }
     return ListView(padding: const EdgeInsets.all(12), children: [
       for (final r in rows)
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              title: Row(children: [
                 Text(r[0], style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 const Spacer(),
-                Text('${r[2]} runs (${r[3]} balls)', style: _bold),
+                Text('${r[3]} runs (${r[4]} balls)', style: _bold),
               ]),
-              const SizedBox(height: 4),
-              Text(r[1], style: const TextStyle(fontSize: 15)),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                  value: (int.tryParse(r[2]) ?? 0) / mx,
-                  minHeight: 6,
-                  borderRadius: BorderRadius.circular(4)),
-            ]),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${r[1]} & ${r[2]}', style: const TextStyle(fontSize: 15)),
+                  const SizedBox(height: 6),
+                  LinearProgressIndicator(
+                      value: (int.tryParse(r[3]) ?? 0) / mx,
+                      minHeight: 6,
+                      borderRadius: BorderRadius.circular(4)),
+                ]),
+              ),
+              children: [
+                if ((int.tryParse(r[5]) ?? -1) < 0)
+                  const Text('Detailed contribution is not available for this partnership.')
+                else ...[
+                  Builder(builder: (context) {
+                    final ra = int.tryParse(r[5]) ?? 0;
+                    final rb = int.tryParse(r[7]) ?? 0;
+                    final ex = int.tryParse(r[9]) ?? 0;
+                    final total = ra + rb + ex;
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        height: 14,
+                        child: Row(children: [
+                          if (ra > 0) Expanded(flex: ra, child: Container(color: _colA)),
+                          if (rb > 0) Expanded(flex: rb, child: Container(color: _colB)),
+                          if (ex > 0) Expanded(flex: ex, child: Container(color: Colors.grey)),
+                          if (total == 0) Expanded(child: Container(color: Colors.grey.shade400)),
+                        ]),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  _legend(_colA, '${r[1]}:  ${r[5]} runs (${r[6]} balls)'),
+                  const SizedBox(height: 4),
+                  _legend(_colB, '${r[2]}:  ${r[7]} runs (${r[8]} balls)'),
+                  const SizedBox(height: 4),
+                  _legend(Colors.grey, 'Extras:  ${r[9]}'),
+                  if (r[10].isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('Ball by ball', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (final t in r[10].split(';'))
+                          if (t.isNotEmpty) _ballDot(t),
+                      ]),
+                    ),
+                  ],
+                ],
+              ],
+            ),
           ),
         ),
     ]);
@@ -483,7 +545,13 @@ class _ScorecardPageState extends State<ScorecardPage> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Match Details'),
-          actions: const [ThemeButton()],
+          actions: [
+            IconButton(
+                tooltip: 'Share',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: () => showShareSheet(context, m)),
+            const ThemeButton(),
+          ],
           bottom: const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,

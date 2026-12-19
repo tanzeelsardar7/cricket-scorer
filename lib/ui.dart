@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,10 +9,61 @@ import 'store.dart';
 void go(BuildContext c, Widget p) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
+OverlayEntry? _toast;
+Timer? _toastTimer;
+
+/// Small floating message without any background box or slide animation.
 void snack(BuildContext c, String m) {
-  ScaffoldMessenger.of(c)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 2)));
+  try {
+    _toastTimer?.cancel();
+    _toast?.remove();
+    final cs = Theme.of(c).colorScheme;
+    final entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        left: 24,
+        right: 24,
+        bottom: MediaQuery.of(ctx).viewPadding.bottom + 96,
+        child: IgnorePointer(child: _ToastText(m, cs.onSurface, cs.surface)),
+      ),
+    );
+    _toast = entry;
+    Overlay.of(c, rootOverlay: true).insert(entry);
+    _toastTimer = Timer(const Duration(milliseconds: 1800), () {
+      entry.remove();
+      if (_toast == entry) _toast = null;
+    });
+  } catch (_) {}
+}
+
+class _ToastText extends StatelessWidget {
+  final String text;
+  final Color fg, glow;
+  const _ToastText(this.text, this.fg, this.glow);
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 180),
+        builder: (_, v, child) => Opacity(opacity: v, child: child),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Center(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: fg,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                shadows: [
+                  Shadow(color: glow, blurRadius: 4),
+                  Shadow(color: glow, blurRadius: 8),
+                  Shadow(color: glow, blurRadius: 14),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 Future<bool> confirm(BuildContext c, String title, String msg, {String ok = 'Yes'}) async {

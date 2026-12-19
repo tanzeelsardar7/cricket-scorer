@@ -57,6 +57,8 @@ class Innings {
   bool overLogged = false;
   List<String> partnerships = [];
   List<String> overLog = [];
+  int pA = -1, pB = -1, pRa = 0, pBa = 0, pRb = 0, pBb = 0, pEx = 0;
+  List<String> pBalls = [];
 
   Innings(this.batting, this.bowling, {this.maxOvers = 0, this.limit = 0});
 
@@ -73,6 +75,7 @@ class Innings {
         'over': thisOver, 'or': overRuns, 'oc': overConceded,
         'mo': maxOvers, 'lim': limit, 'pr': partRuns, 'pb': partBalls, 'ol': overLogged,
         'parts': partnerships, 'olog': overLog,
+        'pd': [pA, pB, pRa, pBa, pRb, pBb, pEx], 'pbl': pBalls,
         'nbw': needsBowler, 'nbt': needsBatsman, 'done': done, 'fow': fow,
         if (withUndo) 'undo': undo,
       };
@@ -112,6 +115,15 @@ class Innings {
     i.overLogged = j['ol'] ?? false;
     i.partnerships = List<String>.from(j['parts'] ?? []);
     i.overLog = List<String>.from(j['olog'] ?? []);
+    final pd = List<int>.from(j['pd'] ?? [-1, -1, 0, 0, 0, 0, 0]);
+    i.pA = pd[0];
+    i.pB = pd[1];
+    i.pRa = pd[2];
+    i.pBa = pd[3];
+    i.pRb = pd[4];
+    i.pBb = pd[5];
+    i.pEx = pd[6];
+    i.pBalls = List<String>.from(j['pbl'] ?? []);
     return i;
   }
 
@@ -127,6 +139,8 @@ class Innings {
     fow = o.fow;
     maxOvers = o.maxOvers; limit = o.limit; partRuns = o.partRuns; partBalls = o.partBalls;
     overLogged = o.overLogged; partnerships = o.partnerships; overLog = o.overLog;
+    pA = o.pA; pB = o.pB; pRa = o.pRa; pBa = o.pBa; pRb = o.pRb; pBb = o.pBb; pEx = o.pEx;
+    pBalls = o.pBalls;
   }
 
   void _push() {
@@ -218,8 +232,9 @@ class Innings {
     _push();
     final b = bowlers[curBowler];
     final bat = batters[striker];
-    final pa = bat.name.replaceAll('|', '/');
-    final pb = nonStriker >= 0 ? batters[nonStriker].name.replaceAll('|', '/') : '';
+    final strikerIdx = striker;
+    int batR = 0;
+    bool faced = false;
     final isW = kind == 'wkt';
     final di = isW ? (outNonStriker ? nonStriker : striker) : -1;
     final k = isW ? delivery : kind;
@@ -249,6 +264,8 @@ class Innings {
         legal = false;
         label = r == 0 ? 'Nb' : 'Nb+$r';
         say = r == 0 ? 'No ball' : 'No ball plus $r';
+        batR = r;
+        faced = true;
         break;
       case 'bye':
         total = r;
@@ -257,6 +274,7 @@ class Innings {
         bat.balls++;
         label = 'B$r';
         say = r == 1 ? 'Bye' : '$r byes';
+        faced = true;
         break;
       case 'lb':
         total = r;
@@ -265,6 +283,7 @@ class Innings {
         bat.balls++;
         label = 'Lb$r';
         say = r == 1 ? 'Leg bye' : '$r leg byes';
+        faced = true;
         break;
       case 'pen':
         total = r;
@@ -281,6 +300,8 @@ class Innings {
         total = r;
         label = '$r';
         say = _sayRuns(r);
+        batR = r;
+        faced = true;
     }
 
     runs += total;
@@ -291,6 +312,25 @@ class Innings {
     }
     partRuns += total;
     if (legal) partBalls++;
+    if (!((pA == strikerIdx && pB == nonStriker) || (pA == nonStriker && pB == strikerIdx))) {
+      pA = strikerIdx;
+      pB = nonStriker;
+      pRa = 0;
+      pBa = 0;
+      pRb = 0;
+      pBb = 0;
+      pEx = 0;
+      pBalls = [];
+    }
+    if (strikerIdx == pA) {
+      pRa += batR;
+      if (faced) pBa++;
+    } else {
+      pRb += batR;
+      if (faced) pBb++;
+    }
+    pEx += total - batR;
+    final owner = (k == 'wd' || k == 'pen') ? 'x' : (strikerIdx == pA ? 'a' : 'b');
     if (k != 'pen' && r.isOdd) swap();
 
     if (isW) {
@@ -305,9 +345,16 @@ class Innings {
         nonStriker = -1;
       }
       fow.add('$runs-$wickets ${out.name} (${oversText(balls)} ov)');
-      partnerships.add('$pa|$pb|$partRuns|$partBalls');
+      label = k == 'wd' ? 'Wd W' : (k == 'nb' ? 'Nb W' : (r > 0 ? '${r}W' : 'W'));
+      pBalls.add('$owner$label');
+      final na = batters[pA].name.replaceAll('|', '/');
+      final nb = batters[pB].name.replaceAll('|', '/');
+      partnerships.add('$na|$nb|$partRuns|$partBalls|$pRa|$pBa|$pRb|$pBb|$pEx|${pBalls.join(';')}');
       partRuns = 0;
       partBalls = 0;
+      pA = -1;
+      pB = -1;
+      pBalls = [];
       label = k == 'wd' ? 'Wd W' : (k == 'nb' ? 'Nb W' : (r > 0 ? '${r}W' : 'W'));
       say = 'Wicket! ${out.name} is out';
       if (wickets >= 10) {
@@ -318,6 +365,7 @@ class Innings {
     }
 
     thisOver.add(label);
+    if (!isW) pBalls.add('$owner$label');
 
     if (legal && balls % 6 == 0) {
       if (overConceded == 0) b.maidens++;
@@ -367,6 +415,93 @@ class Innings {
     overRuns = 0;
     overConceded = 0;
     overLogged = false;
+  }
+
+  List<Map<String, dynamic>> overDetails() {
+    final out = <Map<String, dynamic>>[];
+    for (final e in overLog) {
+      final p = e.split('|');
+      out.add({
+        'n': p[0],
+        'b': p.length > 1 ? p[1] : '',
+        'r': p.length > 2 ? (int.tryParse(p[2]) ?? 0) : 0,
+        'l': p.length > 3 && p[3].isNotEmpty ? p[3].split(',') : <String>[],
+        'live': false,
+      });
+    }
+    if (!overLogged && thisOver.isNotEmpty && curBowler >= 0) {
+      out.add({
+        'n': '${balls ~/ 6 + 1}',
+        'b': bowlers[curBowler].name,
+        'r': overRuns,
+        'l': List<String>.from(thisOver),
+        'live': true,
+      });
+    }
+    return out;
+  }
+
+  RegExp _nameRe(String old) =>
+      RegExp('(?<=^|[ (])' + RegExp.escape(old) + r'(?=$|[ )])');
+
+  void _renameBatterCore(int idx, String n) {
+    if (idx >= batters.length) return;
+    final old = batters[idx].name;
+    final san = n.replaceAll('|', '/');
+    batters[idx].name = n;
+    final re = _nameRe(old);
+    for (final b in batters) {
+      b.howOut = b.howOut.replaceAll(re, n);
+    }
+    fow = fow.map((e) => e.replaceFirst(' $old (', ' $n (')).toList();
+    partnerships = partnerships.map((e) {
+      final p = e.split('|');
+      for (var k = 0; k < 2 && k < p.length; k++) {
+        if (p[k] == old.replaceAll('|', '/')) p[k] = san;
+      }
+      return p.join('|');
+    }).toList();
+  }
+
+  void _renameBowlerCore(int idx, String n) {
+    if (idx >= bowlers.length) return;
+    final old = bowlers[idx].name;
+    final san = n.replaceAll('|', '/');
+    bowlers[idx].name = n;
+    final re = _nameRe(old);
+    for (final b in batters) {
+      b.howOut = b.howOut.replaceAll(re, n);
+    }
+    overLog = overLog.map((e) {
+      final p = e.split('|');
+      if (p.length > 1 && p[1] == old.replaceAll('|', '/')) p[1] = san;
+      return p.join('|');
+    }).toList();
+  }
+
+  /// Renames a batsman everywhere, including the undo history.
+  void renameBatter(int idx, String name) {
+    final n = name.trim();
+    if (n.isEmpty || idx >= batters.length || batters[idx].name == n) return;
+    final old = batters[idx].name;
+    undo = undo.map((s) {
+      final t = Innings.fromJson(Map<String, dynamic>.from(jsonDecode(s)));
+      if (idx < t.batters.length && t.batters[idx].name == old) t._renameBatterCore(idx, n);
+      return jsonEncode(t.toJson(withUndo: false));
+    }).toList();
+    _renameBatterCore(idx, n);
+  }
+
+  void renameBowler(int idx, String name) {
+    final n = name.trim();
+    if (n.isEmpty || idx >= bowlers.length || bowlers[idx].name == n) return;
+    final old = bowlers[idx].name;
+    undo = undo.map((s) {
+      final t = Innings.fromJson(Map<String, dynamic>.from(jsonDecode(s)));
+      if (idx < t.bowlers.length && t.bowlers[idx].name == old) t._renameBowlerCore(idx, n);
+      return jsonEncode(t.toJson(withUndo: false));
+    }).toList();
+    _renameBowlerCore(idx, n);
   }
 
   /// Replaces the bowler in the middle of an over (the over details are kept).
