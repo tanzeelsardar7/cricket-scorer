@@ -37,7 +37,7 @@ jobs:
       - name: Configure Android manifest (app name + text-to-speech)
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="[^"]*"/android:label="Cricket Scorer"/' $M
+          sed -i 's/android:label="[^"]*"/android:label="Scorebook"/' $M
           sed -i 's#</manifest>#    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>\n</manifest>#' $M
 
       - run: flutter pub get
