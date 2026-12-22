@@ -1,4 +1,4 @@
-# Cricket Scorer (Flutter)
+# Scorebook (Flutter)
 
 Offline cricket scoring app for Android with full match flow, ball-by-ball voice, stats and tournaments.
 
@@ -76,3 +76,16 @@ New Scorebook logo as app icon. Separate native + Flutter splash for light and d
 - Share a match (ongoing or completed) as a summary card image, a full PDF scorecard, or text
 - Popup messages (such as "Press back again to exit") are plain floating text without a background box
 - PDF uses the standard Latin font: names in other scripts (for example Urdu) will not show in the PDF
+
+## Version 1.1.0 (pre-launch update)
+
+- Players per side (2-15) with correct all-out rule for small matches
+- No-ball with byes or leg byes; free hit after a no-ball (can be switched off in Settings)
+- Retire batsman (hurt or out); retired-hurt batsman can return
+- Revise overs / target during a match (rain); abandon match
+- Super over shortcut after a tie
+- Tournaments: net run rate, tie-breaks, semi-finals and final, champions banner
+- Match history search; player stats sorting
+- Faster saving of many matches; undo history cleared when a match ends
+- Names edited during scoring also update the saved player list
+- App renamed Scorebook to match the logo; portrait lock
