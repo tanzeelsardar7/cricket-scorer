@@ -20,6 +20,8 @@ class _ScoringPageState extends State<ScoringPage> {
   bool get locked => inn.needsBowler || inn.needsBatsman || inn.done || m.finished;
 
   final ScrollController _overScroll = ScrollController();
+  bool _busy = false;
+  int _lastOverLen = -1;
 
   @override
   void dispose() {
@@ -92,9 +94,13 @@ class _ScoringPageState extends State<ScoringPage> {
   }
 
   Future<void> _pickBatsman() async {
-    final used = inn.batters.map((b) => b.name.toLowerCase()).toSet();
+    final used =
+        inn.batters.where((b) => !b.retired).map((b) => b.name.toLowerCase()).toSet();
     final avail =
         Store.i.playersOf(inn.batting).where((p) => !used.contains(p.toLowerCase())).toList();
+    for (final b in inn.batters) {
+      if (b.retired && !avail.any((p) => p.toLowerCase() == b.name.toLowerCase())) avail.add(b.name);
+    }
     final res = await showDialog<List<Object>>(
         context: context, builder: (_) => _BatsmanDialog(avail));
     if (res == null || !mounted) return;
@@ -114,6 +120,16 @@ class _ScoringPageState extends State<ScoringPage> {
   }
 
   Future<void> _inningsOver() async {
+    if (!mounted || _busy) return;
+    _busy = true;
+    try {
+      await _inningsOverCore();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _inningsOverCore() async {
     if (!mounted) return;
     if (m.cur == 0) {
       final a = inn;
@@ -147,6 +163,22 @@ class _ScoringPageState extends State<ScoringPage> {
               textAlign: TextAlign.center),
           content: Text(m.result, textAlign: TextAlign.center),
           actions: [
+            if (m.winner.isEmpty && m.result == 'Match tied')
+              TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => StartMatchPage(
+                                teamA: m.teamA,
+                                teamB: m.teamB,
+                                overs: 1,
+                                players: 3,
+                                tag: 'Super Over',
+                                ground: m.ground)));
+                  },
+                  child: const Text('Super over')),
             TextButton(
                 onPressed: () {
                   Navigator.pop(ctx);
@@ -198,6 +230,18 @@ class _ScoringPageState extends State<ScoringPage> {
       'bye': 'Byes',
       'lb': 'Leg byes',
     };
+    if (k == 'nb') {
+      final res = await showDialog<Map<String, dynamic>>(
+          context: context, builder: (_) => const _NoBallDialog());
+      if (res == null) return;
+      _apply(() => inn.ball(
+          kind: 'nb',
+          r: res['r'] as int,
+          nbType: res['type'] as String,
+          freeHitOn: Store.i.freeHit,
+          maxBalls: inn.maxOvers * 6));
+      return;
+    }
     final r = await showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -231,6 +275,7 @@ class _ScoringPageState extends State<ScoringPage> {
           outType: res['type'],
           outNonStriker: res['non'],
           fielder: res['f'],
+          freeHitOn: Store.i.freeHit,
           maxBalls: inn.maxOvers * 6,
         ));
   }
@@ -266,6 +311,15 @@ class _ScoringPageState extends State<ScoringPage> {
                   case 'share':
                     showShareSheet(context, m);
                     break;
+                  case 'retire':
+                    _retire();
+                    break;
+                  case 'revise':
+                    _revise();
+                    break;
+                  case 'abandon':
+                    _abandon();
+                    break;
                   case 'settings':
                     go(context, const SettingsPage());
                     break;
@@ -284,9 +338,12 @@ class _ScoringPageState extends State<ScoringPage> {
                 PopupMenuItem(
                     value: 'voice',
                     child: Text(Store.i.voice ? 'Turn voice & sound off' : 'Turn voice & sound on')),
+                const PopupMenuItem(value: 'retire', child: Text('Retire batsman')),
+                const PopupMenuItem(value: 'revise', child: Text('Revise overs / target')),
                 const PopupMenuItem(value: 'share', child: Text('Share (card / PDF)')),
                 const PopupMenuItem(value: 'settings', child: Text('Settings')),
                 const PopupMenuItem(value: 'end', child: Text('End innings')),
+                const PopupMenuItem(value: 'abandon', child: Text('Abandon match')),
               ],
             ),
           ],
@@ -295,7 +352,7 @@ class _ScoringPageState extends State<ScoringPage> {
           child: LayoutBuilder(builder: (context, box) {
             // Fixed parts take about 480dp; the run buttons use the rest so no scrolling is needed.
             final fixed = 480.0 + (_hasBanner ? 60 : 0);
-            final btn = ((box.maxHeight - fixed - 6) / 2).clamp(46.0, 76.0);
+            final btn = ((box.maxHeight - fixed - 6) / 2).clamp(46.0, 76.0).toDouble();
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
               child: Column(
@@ -328,6 +385,45 @@ class _ScoringPageState extends State<ScoringPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _retire() async {
+    if (locked || inn.striker < 0 || inn.nonStriker < 0) return;
+    final res = await showDialog<Map<String, dynamic>>(
+        context: context, builder: (_) => _RetireDialog(inn));
+    if (res == null || !mounted) return;
+    inn.retire(nonStrikerSide: res['non'] as bool, out: res['out'] as bool);
+    Store.i.saveMatches();
+    setState(() {});
+    _next();
+  }
+
+  Future<void> _revise() async {
+    if (m.finished || inn.done) return;
+    final res = await showDialog<Map<String, dynamic>>(
+        context: context, builder: (_) => _ReviseDialog(inn));
+    if (res == null || !mounted) return;
+    final o = res['overs'] as int;
+    inn.maxOvers = o;
+    if (inn.limit > 0) inn.limit = (o / 5).ceil();
+    if (inn.target > 0) inn.target = res['target'] as int;
+    if (inn.balls >= o * 6 || (inn.target > 0 && inn.runs >= inn.target)) inn.endInnings();
+    Store.i.saveMatches();
+    setState(() {});
+    snack(context, 'Overs and target updated');
+    _next();
+  }
+
+  Future<void> _abandon() async {
+    if (m.finished) return;
+    final ok = await confirm(context, 'Abandon match?',
+        'The match will be closed with no result (for example rain or bad light).',
+        ok: 'Abandon');
+    if (!ok || !mounted) return;
+    m.abandon();
+    Store.i.saveMatches();
+    setState(() {});
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ScorecardPage(m)));
   }
 
   Future<void> _endInnings() async {
@@ -386,8 +482,9 @@ class _ScoringPageState extends State<ScoringPage> {
       snack(context, 'Another batsman already has this name');
       return;
     }
+    final oldName = b.name;
     inn.renameBatter(idx, n);
-    Store.i.rememberPlayer(inn.batting, n);
+    Store.i.renamePlayer(inn.batting, oldName, n);
     Store.i.saveMatches();
     setState(() {});
   }
@@ -401,8 +498,9 @@ class _ScoringPageState extends State<ScoringPage> {
       snack(context, 'Another bowler already has this name');
       return;
     }
+    final oldName = b.name;
     inn.renameBowler(idx, n);
-    Store.i.rememberPlayer(inn.bowling, n);
+    Store.i.renamePlayer(inn.bowling, oldName, n);
     Store.i.saveMatches();
     setState(() {});
   }
@@ -441,6 +539,7 @@ class _ScoringPageState extends State<ScoringPage> {
                       style: w.copyWith(fontWeight: FontWeight.w700, fontSize: 14))),
               pill('Innings ${m.cur + 1}'),
               if (second) pill('TARGET ${inn.target}'),
+              if (inn.freeHit) pill('FREE HIT'),
             ]),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('${inn.runs}/${inn.wickets}',
@@ -551,12 +650,15 @@ class _ScoringPageState extends State<ScoringPage> {
         .where((l) => !(l.startsWith('Wd') || l.startsWith('Nb') || l.startsWith('P')))
         .length;
     final empty = legal >= 6 ? 0 : 6 - legal;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_overScroll.hasClients) {
-        _overScroll.animateTo(_overScroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
-      }
-    });
+    if (_lastOverLen != inn.thisOver.length) {
+      _lastOverLen = inn.thisOver.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_overScroll.hasClients) {
+          _overScroll.animateTo(_overScroll.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+        }
+      });
+    }
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -1001,8 +1103,16 @@ class _WicketDialogState extends State<_WicketDialog> {
   bool non = false;
   int runs = 0;
 
+  List<String> _opts() => (widget.inn.freeHit && del == 'normal') ? ['Run out'] : types[del]!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.inn.freeHit) type = 'Run out';
+  }
+
   void _fixType() {
-    if (!types[del]!.contains(type)) type = types[del]!.first;
+    if (!_opts().contains(type)) type = _opts().first;
     fielder = '';
     if (type != 'Run out') {
       runs = 0;
@@ -1035,9 +1145,15 @@ class _WicketDialogState extends State<_WicketDialog> {
                 ),
             ]),
             const SizedBox(height: 12),
+            if (inn.freeHit)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text('FREE HIT: only a run out is possible',
+                    style: TextStyle(color: Color(0xFFF57C00), fontWeight: FontWeight.w700)),
+              ),
             const Text('How out?', style: TextStyle(fontWeight: FontWeight.w700)),
             Wrap(spacing: 8, runSpacing: 4, children: [
-              for (final t in types[del]!)
+              for (final t in _opts())
                 ChoiceChip(
                   showCheckmark: false,
                   label: Text(t),
@@ -1127,4 +1243,166 @@ class _RenameDialogState extends State<_RenameDialog> {
           ),
         ],
       );
+}
+
+class _NoBallDialog extends StatefulWidget {
+  const _NoBallDialog();
+  @override
+  State<_NoBallDialog> createState() => _NoBallDialogState();
+}
+
+class _NoBallDialogState extends State<_NoBallDialog> {
+  String type = 'bat';
+
+  @override
+  Widget build(BuildContext context) {
+    final opts = type == 'bat' ? [0, 1, 2, 3, 4, 6] : [1, 2, 3, 4];
+    return AlertDialog(
+      title: const Text('No ball'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 8, children: [
+          for (final e in {'bat': 'Off the bat', 'bye': 'Byes', 'lb': 'Leg byes'}.entries)
+            ChoiceChip(
+              showCheckmark: false,
+              label: Text(e.value),
+              selected: type == e.key,
+              onSelected: (_) => setState(() => type = e.key),
+            ),
+        ]),
+        const SizedBox(height: 14),
+        Text(type == 'bat' ? 'Runs off the bat' : 'Runs', style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final o in opts)
+            SizedBox(
+              width: 56,
+              height: 48,
+              child: FilledButton.tonal(
+                  onPressed: () => Navigator.pop(context, {'type': type, 'r': o}),
+                  child: Text('$o', style: const TextStyle(fontSize: 18))),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _RetireDialog extends StatefulWidget {
+  final Innings inn;
+  const _RetireDialog(this.inn);
+  @override
+  State<_RetireDialog> createState() => _RetireDialogState();
+}
+
+class _RetireDialogState extends State<_RetireDialog> {
+  bool non = false, out = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final inn = widget.inn;
+    return AlertDialog(
+      title: const Text('Retire batsman'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          ChoiceChip(
+              showCheckmark: false,
+              label: Text(inn.batters[inn.striker].name),
+              selected: !non,
+              onSelected: (_) => setState(() => non = false)),
+          ChoiceChip(
+              showCheckmark: false,
+              label: Text(inn.batters[inn.nonStriker].name),
+              selected: non,
+              onSelected: (_) => setState(() => non = true)),
+        ]),
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, children: [
+          ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Retired hurt'),
+              selected: !out,
+              onSelected: (_) => setState(() => out = false)),
+          ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Retired out'),
+              selected: out,
+              onSelected: (_) => setState(() => out = true)),
+        ]),
+        const SizedBox(height: 8),
+        Text(out ? 'Counts as a wicket.' : 'Can come back to bat later.',
+            style: const TextStyle(fontSize: 12)),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, {'non': non, 'out': out}),
+            child: const Text('Confirm')),
+      ],
+    );
+  }
+}
+
+class _ReviseDialog extends StatefulWidget {
+  final Innings inn;
+  const _ReviseDialog(this.inn);
+  @override
+  State<_ReviseDialog> createState() => _ReviseDialogState();
+}
+
+class _ReviseDialogState extends State<_ReviseDialog> {
+  late final TextEditingController overs = TextEditingController(text: '${widget.inn.maxOvers}');
+  late final TextEditingController target = TextEditingController(text: '${widget.inn.target}');
+
+  @override
+  void dispose() {
+    overs.dispose();
+    target.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inn = widget.inn;
+    return AlertDialog(
+      title: const Text('Revise overs / target'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          controller: overs,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Overs for this innings', border: OutlineInputBorder()),
+        ),
+        if (inn.target > 0) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: target,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Revised target', border: OutlineInputBorder()),
+          ),
+        ],
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () {
+            final o = int.tryParse(overs.text.trim());
+            final t = int.tryParse(target.text.trim()) ?? inn.target;
+            if (o == null || o < 1 || o > 50) {
+              snack(context, 'Overs must be between 1 and 50');
+              return;
+            }
+            if (o * 6 < inn.balls) {
+              snack(context, 'Already bowled more than $o overs');
+              return;
+            }
+            if (inn.target > 0 && t < 1) {
+              snack(context, 'Enter a valid target');
+              return;
+            }
+            Navigator.pop(context, {'overs': o, 'target': t});
+          },
+          child: const Text('Update'),
+        ),
+      ],
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'splash_page.dart';
 import 'store.dart';
@@ -6,6 +7,8 @@ import 'store.dart';
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: binding);
+  await SystemChrome.setPreferredOrientations(
+      [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
   await Store.i.load();
   runApp(const CricketApp());
 }
@@ -24,7 +27,7 @@ class CricketApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([Store.i.modeN, Store.i.scaleN]),
       builder: (_, __) => MaterialApp(
-        title: 'Cricket Scorer',
+        title: 'Scorebook',
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),

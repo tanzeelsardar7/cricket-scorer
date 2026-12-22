@@ -23,7 +23,9 @@ class Store extends ChangeNotifier {
   final ValueNotifier<int> modeN = ValueNotifier(1); // 0 system, 1 light, 2 dark
   final ValueNotifier<double> scaleN = ValueNotifier(1.0);
   bool voice = true, sound = true, haptic = true, confirmUndo = true;
-  bool keepAwake = true, overLimit = true;
+  bool keepAwake = true, overLimit = true, freeHit = true;
+  int defPlayers = 11;
+  final Map<String, String> _doneJson = {};
   int commentary = 0; // 0 every ball, 1 boundaries and wickets, 2 none
   double rate = 0.5, pitch = 1.0;
   int defOvers = 0;
@@ -49,6 +51,8 @@ class Store extends ChangeNotifier {
     scaleN.value = _p.getDouble('textScale') ?? 1.0;
     keepAwake = _p.getBool('keepAwake') ?? true;
     overLimit = _p.getBool('overLimit') ?? true;
+    freeHit = _p.getBool('freeHit') ?? true;
+    defPlayers = _p.getInt('defPlayers') ?? 11;
     commentary = _p.getInt('commentary') ?? 0;
     pitch = _p.getDouble('pitch') ?? 1.0;
     voice = _p.getBool('voice') ?? true;
@@ -106,12 +110,14 @@ class Store extends ChangeNotifier {
     confirmUndo = true;
     keepAwake = true;
     overLimit = true;
+    freeHit = true;
+    defPlayers = 11;
     commentary = 0;
     rate = 0.5;
     pitch = 1.0;
     defOvers = 0;
     defGround = '';
-    for (final k in ['voice', 'sound', 'haptic', 'confirmUndo', 'keepAwake', 'overLimit', 'commentary', 'rate', 'pitch', 'defOvers', 'defGround']) {
+    for (final k in ['voice', 'sound', 'haptic', 'confirmUndo', 'keepAwake', 'overLimit', 'freeHit', 'defPlayers', 'commentary', 'rate', 'pitch', 'defOvers', 'defGround']) {
       await _p.remove(k);
     }
     setScale(1.0);
@@ -146,6 +152,9 @@ class Store extends ChangeNotifier {
       case 'overLimit':
         overLimit = v;
         break;
+      case 'freeHit':
+        freeHit = v;
+        break;
     }
     _p.setBool(key, v);
     notifyListeners();
@@ -157,12 +166,33 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDefaults(int overs, String ground) {
+  void setDefaults(int overs, String ground, int players) {
     defOvers = overs;
     defGround = ground;
+    defPlayers = players;
     _p.setInt('defOvers', overs);
     _p.setString('defGround', ground);
+    _p.setInt('defPlayers', players);
     notifyListeners();
+  }
+
+  /// Renames a saved player (used when a name is edited during scoring).
+  void renamePlayer(String team, String oldName, String newName) {
+    final n = newName.trim();
+    if (n.isEmpty) return;
+    rememberTeam(team);
+    final t = teams.firstWhere((t) => t.name.toLowerCase() == team.trim().toLowerCase());
+    final i = t.players.indexWhere((p) => p.toLowerCase() == oldName.toLowerCase());
+    final exists = t.players.any((p) => p.toLowerCase() == n.toLowerCase());
+    if (i >= 0 && !exists) {
+      t.players[i] = n;
+      if (t.captain.toLowerCase() == oldName.toLowerCase()) t.captain = n;
+    } else if (i >= 0 && exists) {
+      t.players.removeAt(i);
+    } else if (!exists) {
+      t.players.add(n);
+    }
+    saveTeams();
   }
 
   /// Saves a ground (stadium) name so it appears in the dropdown.
@@ -198,6 +228,7 @@ class Store extends ChangeNotifier {
         'teams': teams.map((e) => e.toJson()).toList(),
         'matches': matches.map((e) => e.toJson()).toList(),
         'tournaments': tournaments.map((e) => e.toJson()).toList(),
+        'grounds': grounds,
       });
 
   bool importJson(String text) {
@@ -212,6 +243,11 @@ class Store extends ChangeNotifier {
       teams = t;
       matches = m;
       tournaments = tr;
+      _doneJson.clear();
+      if (j['grounds'] is List) {
+        grounds = (j['grounds'] as List).map((e) => e.toString()).toList();
+        _p.setString('grounds', jsonEncode(grounds));
+      }
       saveTeams();
       saveMatches();
       saveTournaments();
@@ -227,7 +263,16 @@ class Store extends ChangeNotifier {
   }
 
   void saveMatches() {
-    _p.setString('matches', jsonEncode(matches.map((e) => e.toJson()).toList()));
+    final parts = <String>[];
+    for (final m in matches) {
+      if (m.finished) {
+        parts.add(_doneJson.putIfAbsent(m.id, () => jsonEncode(m.toJson())));
+      } else {
+        _doneJson.remove(m.id);
+        parts.add(jsonEncode(m.toJson()));
+      }
+    }
+    _p.setString('matches', '[${parts.join(',')}]');
     notifyListeners();
   }
 
@@ -241,6 +286,7 @@ class Store extends ChangeNotifier {
     matches = [];
     tournaments = [];
     grounds = [];
+    _doneJson.clear();
     _p.setString('grounds', '[]');
     saveTeams();
     saveMatches();

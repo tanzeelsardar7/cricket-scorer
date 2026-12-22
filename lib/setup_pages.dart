@@ -29,11 +29,20 @@ void openMatch(BuildContext c, MatchData m) {
 
 class StartMatchPage extends StatefulWidget {
   final String? teamA, teamB;
-  final int? overs;
+  final int? overs, players;
+  final String? tag, ground;
   final Tournament? tournament;
   final int? fixtureIndex;
   const StartMatchPage(
-      {super.key, this.teamA, this.teamB, this.overs, this.tournament, this.fixtureIndex});
+      {super.key,
+      this.teamA,
+      this.teamB,
+      this.overs,
+      this.players,
+      this.tag,
+      this.ground,
+      this.tournament,
+      this.fixtureIndex});
 
   @override
   State<StartMatchPage> createState() => _StartMatchPageState();
@@ -42,7 +51,9 @@ class StartMatchPage extends StatefulWidget {
 class _StartMatchPageState extends State<StartMatchPage> {
   late String ta = widget.teamA ?? '';
   late String tb = widget.teamB ?? '';
-  late String gr = Store.i.defGround;
+  late String gr = widget.ground ?? Store.i.defGround;
+  late final TextEditingController playersC =
+      TextEditingController(text: '${widget.players ?? Store.i.defPlayers}');
   late final TextEditingController overs =
       TextEditingController(
           text: widget.overs?.toString() ?? (Store.i.defOvers > 0 ? '${Store.i.defOvers}' : ''));
@@ -64,6 +75,7 @@ class _StartMatchPageState extends State<StartMatchPage> {
 
   @override
   void dispose() {
+    playersC.dispose();
     limitC.dispose();
     overs.dispose();
     super.dispose();
@@ -96,6 +108,11 @@ class _StartMatchPageState extends State<StartMatchPage> {
       snack(context, 'Select bat or bowl');
       return;
     }
+    final pl = int.tryParse(playersC.text.trim());
+    if (pl == null || pl < 2 || pl > 15) {
+      snack(context, 'Players per side must be between 2 and 15');
+      return;
+    }
     int lim = 0;
     if (limitOn) {
       lim = int.tryParse(limitC.text.trim()) ?? (o / 5).ceil();
@@ -115,7 +132,12 @@ class _StartMatchPageState extends State<StartMatchPage> {
       elected: elected!,
       tournamentId: widget.tournament?.id,
     );
-    m.innings.add(Innings(m.batFirst, m.bowlFirst, maxOvers: o, limit: lim));
+    m.innings.add(Innings(m.batFirst, m.bowlFirst, maxOvers: o, limit: lim, maxWickets: pl - 1));
+    m.tag = widget.tag ?? '';
+    if (widget.tournament != null && widget.fixtureIndex != null) {
+      final st = widget.tournament!.fixtures[widget.fixtureIndex!].stage;
+      if (st != 'League') m.tag = st;
+    }
     Store.i.rememberTeam(a);
     Store.i.rememberTeam(b);
     Store.i.rememberGround(g);
@@ -180,6 +202,16 @@ class _StartMatchPageState extends State<StartMatchPage> {
               label: Text(fmtDate(DateTime.now())),
             ),
           ]),
+          const SizedBox(height: 14),
+          TextField(
+            controller: playersC,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Players per side (2 - 15)',
+              prefixIcon: Icon(Icons.groups_outlined),
+              border: OutlineInputBorder(),
+            ),
+          ),
           const SizedBox(height: 6),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

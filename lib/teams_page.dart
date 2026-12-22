@@ -314,6 +314,13 @@ class _TournamentCreatePageState extends State<TournamentCreatePage> {
   }
 }
 
+class _Row {
+  final String name;
+  final List<int> p; // P W L T/NR Pts
+  final double nrr;
+  _Row(this.name, this.p, this.nrr);
+}
+
 class TournamentPage extends StatelessWidget {
   final Tournament t;
   const TournamentPage(this.t, {super.key});
@@ -326,14 +333,27 @@ class TournamentPage extends StatelessWidget {
     return null;
   }
 
-  Widget _points() {
-    final pts = {for (final n in t.teams) n: [0, 0, 0, 0, 0]}; // P W L T Pts
+  List<_Row> _standings() {
+    final p = <String, List<int>>{for (final n in t.teams) n: [0, 0, 0, 0, 0]};
+    final rf = <String, double>{for (final n in t.teams) n: 0};
+    final of = <String, double>{for (final n in t.teams) n: 0};
+    final ra = <String, double>{for (final n in t.teams) n: 0};
+    final ob = <String, double>{for (final n in t.teams) n: 0};
     for (final f in t.fixtures) {
+      if (f.stage != 'League') continue;
       final m = _match(f.matchId);
       if (m == null || !m.finished) continue;
-      final a = pts[f.a]!, b = pts[f.b]!;
+      final a = p[f.a], b = p[f.b];
+      if (a == null || b == null) continue;
       a[0]++;
       b[0]++;
+      if (m.result == 'Match abandoned') {
+        a[3]++;
+        b[3]++;
+        a[4]++;
+        b[4]++;
+        continue;
+      }
       if (m.winner.isEmpty) {
         a[3]++;
         b[3]++;
@@ -348,8 +368,80 @@ class TournamentPage extends StatelessWidget {
         b[4] += 2;
         a[2]++;
       }
+      for (final inn in m.innings) {
+        final faced = inn.wickets >= inn.maxWickets ? inn.maxOvers.toDouble() : inn.balls / 6.0;
+        if (rf.containsKey(inn.batting)) {
+          rf[inn.batting] = rf[inn.batting]! + inn.runs;
+          of[inn.batting] = of[inn.batting]! + faced;
+        }
+        if (ra.containsKey(inn.bowling)) {
+          ra[inn.bowling] = ra[inn.bowling]! + inn.runs;
+          ob[inn.bowling] = ob[inn.bowling]! + faced;
+        }
+      }
     }
-    final rows = pts.entries.toList()..sort((x, y) => y.value[4].compareTo(x.value[4]));
+    final rows = <_Row>[];
+    for (final n in t.teams) {
+      final nrr = (of[n]! > 0 && ob[n]! > 0) ? rf[n]! / of[n]! - ra[n]! / ob[n]! : 0.0;
+      rows.add(_Row(n, p[n]!, nrr));
+    }
+    rows.sort((x, y) {
+      final c = y.p[4].compareTo(x.p[4]);
+      return c != 0 ? c : y.nrr.compareTo(x.nrr);
+    });
+    return rows;
+  }
+
+  bool get _leagueDone => t.fixtures
+      .where((f) => f.stage == 'League')
+      .every((f) => _match(f.matchId)?.finished ?? false);
+
+  String? _winnerOf(Fixture f, List<_Row> st) {
+    final m = _match(f.matchId);
+    if (m == null || !m.finished) return null;
+    if (m.winner.isNotEmpty) return m.winner;
+    final ia = st.indexWhere((r) => r.name == f.a);
+    final ib = st.indexWhere((r) => r.name == f.b);
+    return ia <= ib ? f.a : f.b;
+  }
+
+  List<Fixture> get _semis => t.fixtures.where((f) => f.stage.startsWith('Semi')).toList();
+  Fixture? get _final {
+    for (final f in t.fixtures) {
+      if (f.stage == 'Final') return f;
+    }
+    return null;
+  }
+
+  String? get _nextKnockoutLabel {
+    if (t.teams.length < 3 || !_leagueDone || _final != null) return null;
+    final s = _semis;
+    if (s.isEmpty) return t.teams.length >= 4 ? 'Create semi-finals' : 'Create final';
+    final done = s.every((f) => _match(f.matchId)?.finished ?? false);
+    return done ? 'Create final' : null;
+  }
+
+  void _genKnockout(BuildContext context) {
+    final st = _standings();
+    final s = _semis;
+    if (s.isEmpty) {
+      if (st.length >= 4) {
+        t.fixtures.add(Fixture(st[0].name, st[3].name, null, 'Semi-final 1'));
+        t.fixtures.add(Fixture(st[1].name, st[2].name, null, 'Semi-final 2'));
+      } else {
+        t.fixtures.add(Fixture(st[0].name, st[1].name, null, 'Final'));
+      }
+    } else {
+      final w1 = _winnerOf(s[0], st), w2 = _winnerOf(s[1], st);
+      if (w1 == null || w2 == null) return;
+      t.fixtures.add(Fixture(w1, w2, null, 'Final'));
+    }
+    Store.i.saveTournaments();
+    snack(context, 'Knockout created');
+  }
+
+  Widget _points() {
+    final rows = _standings();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(12),
       scrollDirection: Axis.horizontal,
@@ -360,14 +452,20 @@ class TournamentPage extends StatelessWidget {
             DataColumn(label: Text('P'), numeric: true),
             DataColumn(label: Text('W'), numeric: true),
             DataColumn(label: Text('L'), numeric: true),
-            DataColumn(label: Text('T'), numeric: true),
+            DataColumn(label: Text('T/NR'), numeric: true),
+            DataColumn(label: Text('NRR'), numeric: true),
             DataColumn(label: Text('Pts'), numeric: true),
           ],
           rows: [
             for (final r in rows)
               DataRow(cells: [
-                DataCell(Text(r.key)),
-                for (final v in r.value) DataCell(Text('$v')),
+                DataCell(Text(r.name)),
+                DataCell(Text('${r.p[0]}')),
+                DataCell(Text('${r.p[1]}')),
+                DataCell(Text('${r.p[2]}')),
+                DataCell(Text('${r.p[3]}')),
+                DataCell(Text(r.nrr.toStringAsFixed(3))),
+                DataCell(Text('${r.p[4]}', style: const TextStyle(fontWeight: FontWeight.w800))),
               ]),
           ],
         ),
@@ -379,52 +477,83 @@ class TournamentPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Store.i,
-      builder: (context, _) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(t.name),
-            actions: const [ThemeButton()],
-            bottom: const TabBar(tabs: [Tab(text: 'Fixtures'), Tab(text: 'Points')]),
-          ),
-          body: TabBarView(children: [
-            ListView(padding: const EdgeInsets.all(12), children: [
-              for (int i = 0; i < t.fixtures.length; i++)
-                Builder(builder: (context) {
-                  final f = t.fixtures[i];
-                  final m = _match(f.matchId);
-                  final status = m == null
-                      ? 'Not played - tap to start'
-                      : (m.finished ? m.result : 'In progress - tap to continue');
-                  return Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: Text('${i + 1}')),
-                      title: Text('${f.a} vs ${f.b}',
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(status),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        if (m == null) {
-                          go(
-                              context,
-                              StartMatchPage(
-                                  teamA: f.a,
-                                  teamB: f.b,
-                                  overs: t.overs,
-                                  tournament: t,
-                                  fixtureIndex: i));
-                        } else {
-                          openMatch(context, m);
-                        }
-                      },
+      builder: (context, _) {
+        final next = _nextKnockoutLabel;
+        final fin = _final;
+        final champ = fin == null ? null : _winnerOf(fin, _standings());
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(t.name),
+              actions: const [ThemeButton()],
+              bottom: const TabBar(tabs: [Tab(text: 'Fixtures'), Tab(text: 'Points')]),
+            ),
+            body: TabBarView(children: [
+              ListView(padding: const EdgeInsets.all(12), children: [
+                if (champ != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFB300).withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  );
-                }),
+                    child: Row(children: [
+                      const Icon(Icons.emoji_events, color: Color(0xFFFFB300)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text('Champions: $champ',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      ),
+                    ]),
+                  ),
+                if (next != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FilledButton.icon(
+                      onPressed: () => _genKnockout(context),
+                      icon: const Icon(Icons.flag_outlined),
+                      label: Text(next),
+                    ),
+                  ),
+                for (int i = 0; i < t.fixtures.length; i++)
+                  Builder(builder: (context) {
+                    final f = t.fixtures[i];
+                    final m = _match(f.matchId);
+                    final status = m == null
+                        ? 'Not played - tap to start'
+                        : (m.finished ? m.result : 'In progress - tap to continue');
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(child: Text('${i + 1}')),
+                        title: Text('${f.a} vs ${f.b}',
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${f.stage == 'League' ? '' : '${f.stage}  |  '}$status'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          if (m == null) {
+                            go(
+                                context,
+                                StartMatchPage(
+                                    teamA: f.a,
+                                    teamB: f.b,
+                                    overs: t.overs,
+                                    tournament: t,
+                                    fixtureIndex: i));
+                          } else {
+                            openMatch(context, m);
+                          }
+                        },
+                      ),
+                    );
+                  }),
+              ]),
+              _points(),
             ]),
-            _points(),
-          ]),
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

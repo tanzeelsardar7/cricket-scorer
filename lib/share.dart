@@ -20,7 +20,7 @@ String matchStatus(MatchData m) {
 }
 
 String matchText(MatchData m) {
-  final b = StringBuffer('${m.teamA} vs ${m.teamB}\n${m.ground} | ${m.date} | ${m.overs} overs\n');
+  final b = StringBuffer('${m.teamA} vs ${m.teamB}${m.tag.isEmpty ? '' : ' (${m.tag})'}\n${m.ground} | ${m.date} | ${m.overs} overs\n');
   for (final i in m.innings) {
     b.writeln('${i.batting}: ${i.runs}/${i.wickets} (${i.overs} ov)');
   }
@@ -61,7 +61,7 @@ Future<File> matchPdf(MatchData m) async {
         for (final b in i.batters)
           [
             b.name,
-            b.out ? b.howOut : 'not out',
+            (b.out || b.retired) ? b.howOut : 'not out',
             '${b.runs}',
             '${b.balls}',
             '${b.fours}',
@@ -306,7 +306,7 @@ class MatchShareCard extends StatelessWidget {
             color: m.finished ? Colors.white24 : const Color(0xFFE53935),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(m.finished ? 'FINAL' : 'LIVE',
+          child: Text(m.tag.isNotEmpty ? m.tag.toUpperCase() : (m.finished ? 'FINAL' : 'LIVE'),
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
         ),
         const SizedBox(height: 10),
@@ -326,6 +326,8 @@ class MatchShareCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text('${m.ground}  |  ${m.date}  |  ${m.overs} overs',
             textAlign: TextAlign.center, style: small),
+        const SizedBox(height: 6),
+        const Text('Scored with Scorebook', style: TextStyle(color: Colors.white38, fontSize: 10)),
       ]),
     );
   }

@@ -74,7 +74,7 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         key: _key,
       appBar: AppBar(
-        title: const Text('Cricket Scorer', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text('Scorebook', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: const [ThemeButton()],
       ),
       drawer: Drawer(
@@ -86,7 +86,7 @@ class _HomePageState extends State<HomePage> {
                 child: Row(children: [
                   Icon(Icons.sports_cricket, color: cs.primary, size: 28),
                   const SizedBox(width: 12),
-                  const Text('Cricket Scorer',
+                  const Text('Scorebook',
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                 ]),
               ),

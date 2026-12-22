@@ -17,14 +17,14 @@ class Team {
 class Batter {
   String name, howOut;
   int runs, balls, fours, sixes;
-  bool out;
+  bool out, retired;
   Batter(this.name,
-      {this.runs = 0, this.balls = 0, this.fours = 0, this.sixes = 0, this.out = false, this.howOut = ''});
+      {this.runs = 0, this.balls = 0, this.fours = 0, this.sixes = 0, this.out = false, this.howOut = '', this.retired = false});
   double get sr => balls == 0 ? 0 : runs * 100 / balls;
   Map<String, dynamic> toJson() =>
-      {'n': name, 'r': runs, 'b': balls, 'f': fours, 's': sixes, 'o': out, 'h': howOut};
+      {'n': name, 'r': runs, 'b': balls, 'f': fours, 's': sixes, 'o': out, 'h': howOut, 'rt': retired};
   factory Batter.fromJson(Map<String, dynamic> j) => Batter(j['n'],
-      runs: j['r'], balls: j['b'], fours: j['f'], sixes: j['s'], out: j['o'], howOut: j['h']);
+      runs: j['r'], balls: j['b'], fours: j['f'], sixes: j['s'], out: j['o'], howOut: j['h'], retired: j['rt'] ?? false);
 }
 
 class Bowler {
@@ -52,7 +52,8 @@ class Innings {
   bool needsBowler = false, needsBatsman = false, done = false;
   List<String> fow = [];
   List<String> undo = [];
-  int maxOvers, limit;
+  int maxOvers, limit, maxWickets;
+  bool freeHit = false;
   int partRuns = 0, partBalls = 0;
   bool overLogged = false;
   List<String> partnerships = [];
@@ -60,7 +61,7 @@ class Innings {
   int pA = -1, pB = -1, pRa = 0, pBa = 0, pRb = 0, pBb = 0, pEx = 0;
   List<String> pBalls = [];
 
-  Innings(this.batting, this.bowling, {this.maxOvers = 0, this.limit = 0});
+  Innings(this.batting, this.bowling, {this.maxOvers = 0, this.limit = 0, this.maxWickets = 10});
 
   String get overs => oversText(balls);
   double get crr => balls == 0 ? 0 : runs * 6 / balls;
@@ -73,7 +74,7 @@ class Innings {
         'bowlers': bowlers.map((e) => e.toJson()).toList(),
         'st': striker, 'ns': nonStriker, 'cb': curBowler, 'lbw': lastBowler,
         'over': thisOver, 'or': overRuns, 'oc': overConceded,
-        'mo': maxOvers, 'lim': limit, 'pr': partRuns, 'pb': partBalls, 'ol': overLogged,
+        'mo': maxOvers, 'lim': limit, 'mw': maxWickets, 'fh': freeHit, 'pr': partRuns, 'pb': partBalls, 'ol': overLogged,
         'parts': partnerships, 'olog': overLog,
         'pd': [pA, pB, pRa, pBa, pRb, pBb, pEx], 'pbl': pBalls,
         'nbw': needsBowler, 'nbt': needsBatsman, 'done': done, 'fow': fow,
@@ -110,6 +111,8 @@ class Innings {
     i.undo = List<String>.from(j['undo'] ?? []);
     i.maxOvers = j['mo'] ?? 0;
     i.limit = j['lim'] ?? 0;
+    i.maxWickets = j['mw'] ?? 10;
+    i.freeHit = j['fh'] ?? false;
     i.partRuns = j['pr'] ?? 0;
     i.partBalls = j['pb'] ?? 0;
     i.overLogged = j['ol'] ?? false;
@@ -137,7 +140,7 @@ class Innings {
     thisOver = o.thisOver; overRuns = o.overRuns; overConceded = o.overConceded;
     needsBowler = o.needsBowler; needsBatsman = o.needsBatsman; done = o.done;
     fow = o.fow;
-    maxOvers = o.maxOvers; limit = o.limit; partRuns = o.partRuns; partBalls = o.partBalls;
+    maxOvers = o.maxOvers; limit = o.limit; maxWickets = o.maxWickets; freeHit = o.freeHit; partRuns = o.partRuns; partBalls = o.partBalls;
     overLogged = o.overLogged; partnerships = o.partnerships; overLog = o.overLog;
     pA = o.pA; pB = o.pB; pRa = o.pRa; pBa = o.pBa; pRb = o.pRb; pBb = o.pBb; pEx = o.pEx;
     pBalls = o.pBalls;
@@ -145,7 +148,7 @@ class Innings {
 
   void _push() {
     undo.add(jsonEncode(toJson(withUndo: false)));
-    if (undo.length > 15) undo.removeAt(0);
+    if (undo.length > 12) undo.removeAt(0);
   }
 
   bool undoLast() {
@@ -228,6 +231,8 @@ class Innings {
     String outType = '',
     bool outNonStriker = false,
     String fielder = '',
+    String nbType = 'bat',
+    bool freeHitOn = true,
   }) {
     _push();
     final b = bowlers[curBowler];
@@ -258,14 +263,28 @@ class Innings {
         total = 1 + r;
         extras += 1;
         noBalls += 1;
-        _bat(bat, r);
-        b.runs += total;
-        overConceded += total;
+        b.runs += 1;
+        overConceded += 1;
         legal = false;
-        label = r == 0 ? 'Nb' : 'Nb+$r';
-        say = r == 0 ? 'No ball' : 'No ball plus $r';
-        batR = r;
         faced = true;
+        if (nbType == 'bat') {
+          _bat(bat, r);
+          b.runs += r;
+          overConceded += r;
+          batR = r;
+          label = r == 0 ? 'Nb' : 'Nb+$r';
+          say = r == 0 ? 'No ball' : 'No ball plus $r';
+        } else {
+          bat.balls++;
+          extras += r;
+          if (nbType == 'bye') {
+            byes += r;
+          } else {
+            legByes += r;
+          }
+          label = 'Nb+$r${nbType == 'bye' ? 'b' : 'lb'}';
+          say = 'No ball plus $r ${nbType == 'bye' ? 'byes' : 'leg byes'}';
+        }
         break;
       case 'bye':
         total = r;
@@ -306,6 +325,8 @@ class Innings {
 
     runs += total;
     overRuns += total;
+    if (legal) freeHit = false;
+    if (k == 'nb' && freeHitOn) freeHit = true;
     if (legal) {
       balls++;
       b.balls++;
@@ -347,17 +368,9 @@ class Innings {
       fow.add('$runs-$wickets ${out.name} (${oversText(balls)} ov)');
       label = k == 'wd' ? 'Wd W' : (k == 'nb' ? 'Nb W' : (r > 0 ? '${r}W' : 'W'));
       pBalls.add('$owner$label');
-      final na = batters[pA].name.replaceAll('|', '/');
-      final nb = batters[pB].name.replaceAll('|', '/');
-      partnerships.add('$na|$nb|$partRuns|$partBalls|$pRa|$pBa|$pRb|$pBb|$pEx|${pBalls.join(';')}');
-      partRuns = 0;
-      partBalls = 0;
-      pA = -1;
-      pB = -1;
-      pBalls = [];
-      label = k == 'wd' ? 'Wd W' : (k == 'nb' ? 'Nb W' : (r > 0 ? '${r}W' : 'W'));
+      _recordPartnership();
       say = 'Wicket! ${out.name} is out';
-      if (wickets >= 10) {
+      if (wickets >= maxWickets) {
         done = true;
       } else {
         needsBatsman = true;
@@ -385,10 +398,60 @@ class Innings {
     return say;
   }
 
+  void _recordPartnership() {
+    if (pA >= 0 && pB >= 0 && pA < batters.length && pB < batters.length) {
+      final na = batters[pA].name.replaceAll('|', '/');
+      final nb = batters[pB].name.replaceAll('|', '/');
+      partnerships.add('$na|$nb|$partRuns|$partBalls|$pRa|$pBa|$pRb|$pBb|$pEx|${pBalls.join(';')}');
+    }
+    partRuns = 0;
+    partBalls = 0;
+    pA = -1;
+    pB = -1;
+    pBalls = [];
+  }
+
+  /// Retires the striker or non-striker. [out] true = retired out (counts as a wicket),
+  /// false = retired hurt (may come back later).
+  void retire({required bool nonStrikerSide, required bool out}) {
+    final idx = nonStrikerSide ? nonStriker : striker;
+    if (idx < 0 || idx >= batters.length) return;
+    _push();
+    final bt = batters[idx];
+    if (out) {
+      wickets++;
+      bt.out = true;
+      bt.howOut = 'retired out';
+      fow.add('$runs-$wickets ${bt.name} (${oversText(balls)} ov)');
+    } else {
+      bt.retired = true;
+      bt.howOut = 'retired hurt';
+    }
+    _recordPartnership();
+    if (striker == idx) {
+      striker = -1;
+    } else {
+      nonStriker = -1;
+    }
+    if (out && wickets >= maxWickets) {
+      endInnings();
+    } else {
+      needsBatsman = true;
+    }
+  }
+
   void addBatter(String name, bool asStriker) {
     final remaining = striker == -1 ? nonStriker : striker;
-    batters.add(Batter(name));
-    final ni = batters.length - 1;
+    final back = batters.indexWhere((b) => b.retired && b.name.toLowerCase() == name.toLowerCase());
+    int ni;
+    if (back >= 0) {
+      batters[back].retired = false;
+      batters[back].howOut = '';
+      ni = back;
+    } else {
+      batters.add(Batter(name));
+      ni = batters.length - 1;
+    }
     if (asStriker) {
       striker = ni;
       nonStriker = remaining;
@@ -516,7 +579,7 @@ class MatchData {
   List<Innings> innings = [];
   int cur = 0;
   bool finished = false;
-  String result = '', winner = '';
+  String result = '', winner = '', tag = '';
   String? tournamentId;
 
   MatchData({
@@ -537,7 +600,8 @@ class MatchData {
 
   void startSecond({required int target, required int overs, required int limit}) {
     final f = innings[0];
-    innings.add(Innings(f.bowling, f.batting, maxOvers: overs, limit: limit)..target = target);
+    innings.add(Innings(f.bowling, f.batting, maxOvers: overs, limit: limit, maxWickets: f.maxWickets)
+      ..target = target);
     cur = 1;
   }
 
@@ -552,7 +616,7 @@ class MatchData {
     final t = b.target > 0 ? b.target : a.runs + 1;
     if (b.runs >= t) {
       winner = b.batting;
-      result = '$winner won by ${10 - b.wickets} wickets';
+      result = '$winner won by ${b.maxWickets - b.wickets} wickets';
     } else if (b.runs == t - 1) {
       winner = '';
       result = 'Match tied';
@@ -561,12 +625,25 @@ class MatchData {
       result = '$winner won by ${t - 1 - b.runs} runs';
     }
     finished = true;
+    for (final i in innings) {
+      i.undo = [];
+    }
+  }
+
+  void abandon() {
+    for (final i in innings) {
+      if (!i.done) i.endInnings();
+      i.undo = [];
+    }
+    winner = '';
+    result = 'Match abandoned';
+    finished = true;
   }
 
   Map<String, dynamic> toJson() => {
         'id': id, 'a': teamA, 'b': teamB, 'g': ground, 'd': date, 'o': overs,
         'tw': tossWinner, 'el': elected, 'cur': cur, 'fin': finished,
-        'res': result, 'win': winner, 'tid': tournamentId,
+        'res': result, 'win': winner, 'tid': tournamentId, 'tag': tag,
         'inn': innings.map((e) => e.toJson()).toList(),
       };
 
@@ -579,6 +656,7 @@ class MatchData {
     m.finished = j['fin'];
     m.result = j['res'];
     m.winner = j['win'];
+    m.tag = j['tag'] ?? '';
     m.innings =
         (j['inn'] as List).map((e) => Innings.fromJson(Map<String, dynamic>.from(e))).toList();
     for (final i in m.innings) {
@@ -589,11 +667,12 @@ class MatchData {
 }
 
 class Fixture {
-  String a, b;
+  String a, b, stage;
   String? matchId;
-  Fixture(this.a, this.b, [this.matchId]);
-  Map<String, dynamic> toJson() => {'a': a, 'b': b, 'm': matchId};
-  factory Fixture.fromJson(Map<String, dynamic> j) => Fixture(j['a'], j['b'], j['m']);
+  Fixture(this.a, this.b, [this.matchId, this.stage = 'League']);
+  Map<String, dynamic> toJson() => {'a': a, 'b': b, 'm': matchId, 'st': stage};
+  factory Fixture.fromJson(Map<String, dynamic> j) =>
+      Fixture(j['a'], j['b'], j['m'], j['st'] ?? 'League');
 }
 
 class Tournament {

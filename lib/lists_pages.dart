@@ -68,7 +68,7 @@ class MatchCard extends StatelessWidget {
                   color: m.finished ? cs.surfaceContainerHighest : const Color(0xFFE53935),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(m.finished ? 'COMPLETED' : 'LIVE',
+                child: Text(m.tag.isNotEmpty ? '${m.tag.toUpperCase()}  ${m.finished ? 'COMPLETED' : 'LIVE'}' : (m.finished ? 'COMPLETED' : 'LIVE'),
                     style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -135,25 +135,54 @@ class ResumePage extends StatelessWidget {
   }
 }
 
-class HistoryPage extends StatelessWidget {
+class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
+  @override
+  State<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends State<HistoryPage> {
+  String q = '';
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Store.i,
       builder: (context, _) {
-        final l = Store.i.matches.where((m) => m.finished).toList().reversed.toList();
+        final l = Store.i.matches
+            .where((m) =>
+                m.finished &&
+                '${m.teamA} ${m.teamB} ${m.ground} ${m.tag} ${m.date}'
+                    .toLowerCase()
+                    .contains(q.toLowerCase()))
+            .toList()
+            .reversed
+            .toList();
         return Scaffold(
           appBar: AppBar(title: const Text('Match History'), actions: const [ThemeButton()]),
-          body: l.isEmpty
-              ? const Center(child: Text('No completed matches yet'))
-              : ListView(padding: const EdgeInsets.all(12), children: [
-                  for (final m in l)
-                    MatchCard(
-                        m: m,
-                        onTap: () => go(context, ScorecardPage(m)),
-                        onDelete: () => _deleteMatch(context, m)),
-                ]),
+          body: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: TextField(
+                onChanged: (v) => setState(() => q = v),
+                decoration: const InputDecoration(
+                    hintText: 'Search team, ground or date',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder()),
+              ),
+            ),
+            Expanded(
+              child: l.isEmpty
+                  ? Center(child: Text(q.isEmpty ? 'No completed matches yet' : 'No matches found'))
+                  : ListView(padding: const EdgeInsets.all(12), children: [
+                      for (final m in l)
+                        MatchCard(
+                            m: m,
+                            onTap: () => go(context, ScorecardPage(m)),
+                            onDelete: () => _deleteMatch(context, m)),
+                    ]),
+            ),
+          ]),
         );
       },
     );
@@ -194,7 +223,7 @@ class _ScorecardPageState extends State<ScorecardPage> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(b.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(b.out ? b.howOut : 'not out',
+                    Text((b.out || b.retired) ? b.howOut : 'not out',
                         style: const TextStyle(fontSize: 11, color: Colors.grey)),
                   ]),
                 ),
@@ -493,6 +522,8 @@ class _ScorecardPageState extends State<ScorecardPage> {
           Text('${m.teamA} vs ${m.teamB}',
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
               textAlign: TextAlign.center),
+          if (m.tag.isNotEmpty)
+            Text(m.tag, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
           const SizedBox(height: 4),
           Text('${m.ground}  |  ${m.date}  |  ${m.overs} overs', textAlign: TextAlign.center),
           Text('${m.tossWinner} won the toss and chose to ${m.elected.toLowerCase()}',
@@ -603,6 +634,7 @@ class StatsPage extends StatefulWidget {
 
 class _StatsPageState extends State<StatsPage> {
   String q = '';
+  int sortBy = 0;
 
   Widget _kv(String k, String v) => Container(
         width: 98,
@@ -670,7 +702,18 @@ class _StatsPageState extends State<StatsPage> {
             .stats()
             .where((p) => p.name.toLowerCase().contains(q.toLowerCase()))
             .toList()
-          ..sort((a, b) => b.runs.compareTo(a.runs));
+          ..sort((a, b) {
+            switch (sortBy) {
+              case 1:
+                return b.wkts.compareTo(a.wkts);
+              case 2:
+                return b.avg.compareTo(a.avg);
+              case 3:
+                return b.sr.compareTo(a.sr);
+              default:
+                return b.runs.compareTo(a.runs);
+            }
+          });
         return Scaffold(
           appBar: AppBar(title: const Text('Player Stats'), actions: const [ThemeButton()]),
           body: Column(children: [
@@ -683,6 +726,18 @@ class _StatsPageState extends State<StatsPage> {
                     prefixIcon: Icon(Icons.search),
                     border: OutlineInputBorder()),
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(spacing: 8, children: [
+                for (final e in {0: 'Runs', 1: 'Wickets', 2: 'Average', 3: 'Strike rate'}.entries)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(e.value),
+                    selected: sortBy == e.key,
+                    onSelected: (_) => setState(() => sortBy = e.key),
+                  ),
+              ]),
             ),
             Expanded(
               child: l.isEmpty
@@ -730,6 +785,7 @@ class SettingsPage extends StatelessWidget {
   Future<void> _defaults(BuildContext context) async {
     final o = TextEditingController(text: Store.i.defOvers > 0 ? '${Store.i.defOvers}' : '');
     final g = TextEditingController(text: Store.i.defGround);
+    final p = TextEditingController(text: '${Store.i.defPlayers}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -748,6 +804,13 @@ class SettingsPage extends StatelessWidget {
             decoration: const InputDecoration(
                 labelText: 'Default ground (optional)', border: OutlineInputBorder()),
           ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: p,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+                labelText: 'Default players per side', border: OutlineInputBorder()),
+          ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -757,10 +820,12 @@ class SettingsPage extends StatelessWidget {
     );
     if (ok == true) {
       final v = int.tryParse(o.text.trim()) ?? 0;
-      Store.i.setDefaults(v >= 1 && v <= 50 ? v : 0, g.text.trim());
+      final pl = int.tryParse(p.text.trim()) ?? 11;
+      Store.i.setDefaults(v >= 1 && v <= 50 ? v : 0, g.text.trim(), pl >= 2 && pl <= 15 ? pl : 11);
     }
     o.dispose();
     g.dispose();
+    p.dispose();
   }
 
   @override
@@ -846,6 +911,13 @@ class SettingsPage extends StatelessWidget {
               onChanged: (v) => st.setBool('confirmUndo', v),
             ),
             SwitchListTile(
+              secondary: const Icon(Icons.bolt_outlined),
+              title: const Text('Free hit after a no-ball'),
+              subtitle: const Text('Only a run out is possible on the next ball'),
+              value: st.freeHit,
+              onChanged: (v) => st.setBool('freeHit', v),
+            ),
+            SwitchListTile(
               secondary: const Icon(Icons.sports_baseball_outlined),
               title: const Text('Bowler over limit on by default'),
               subtitle: const Text('Total overs / 5 per bowler'),
@@ -856,7 +928,7 @@ class SettingsPage extends StatelessWidget {
               leading: const Icon(Icons.tune),
               title: const Text('Match defaults'),
               subtitle: Text(
-                  'Overs: ${st.defOvers > 0 ? st.defOvers : 'ask every time'}   Ground: ${st.defGround.isEmpty ? '-' : st.defGround}'),
+                  'Overs: ${st.defOvers > 0 ? st.defOvers : 'ask every time'}   Players: ${st.defPlayers}   Ground: ${st.defGround.isEmpty ? '-' : st.defGround}'),
               onTap: () => _defaults(context),
             ),
             _head('DATA'),
@@ -918,11 +990,11 @@ class SettingsPage extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.info_outline),
-              title: const Text('About Cricket Scorer'),
+              title: const Text('About Scorebook'),
               subtitle: const Text('Version 1.0.0'),
               onTap: () => showAboutDialog(
                 context: context,
-                applicationName: 'Cricket Scorer',
+                applicationName: 'Scorebook',
                 applicationVersion: '1.0.0',
                 children: const [Text('Offline cricket scoring with ball-by-ball voice, statistics and tournaments.')],
               ),
